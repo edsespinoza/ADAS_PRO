@@ -199,7 +199,19 @@ export async function handler(req: Request, deps: NotifyDeps): Promise<Response>
   }
 
   try {
-    const { event, data } = await req.json();
+    // B3: teto real no stream — `content-length` é forjável (chunked) e o
+    // `req.json()` original lia o corpo inteiro em memória antes de validar.
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) return json({ error: 'Payload muito grande.' }, 413);
+
+    // B5: JSON inválido é erro do CLIENTE (400) — antes caía no catch externo
+    // e respondia 500 "Erro interno do servidor".
+    let payload: any = null;
+    if (raw.trim()) {
+      try { payload = JSON.parse(raw); }
+      catch { return json({ error: 'JSON inválido.' }, 400); }
+    }
+    const { event, data } = payload ?? {};
     if (!event || !data || typeof data !== 'object') return json({ error: 'Payload inválido: event e data obrigatórios.' }, 400);
 
     const built = buildMessage(event, data, { adminEmail: deps.adminEmail, siteUrl: deps.siteUrl });

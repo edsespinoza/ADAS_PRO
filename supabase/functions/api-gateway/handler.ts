@@ -30,7 +30,13 @@ export function windowStart(nowMs: number): string {
   return new Date(Math.floor(nowMs / RATE_WINDOW_MS) * RATE_WINDOW_MS).toISOString();
 }
 
-export interface RateLimitResult { allowed: boolean; remaining: number; resetAt: number }
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  resetAt: number;
+  /** true quando o PRÓPRIO limiter falhou — o chamador deve devolver 503, não 429. */
+  unavailable?: boolean;
+}
 
 export interface GatewayDeps {
   /** Incrementa o contador da janela e retorna a contagem pós-incremento. */
@@ -49,11 +55,34 @@ export async function checkRateLimit(
     if (count === null) throw new Error('rpc returned null');
     return { allowed: count <= RATE_LIMIT, remaining: Math.max(RATE_LIMIT - count, 0), resetAt };
   } catch {
-    // Fail-open: se o banco de rate limit falhar, não bloqueia o tráfego
-    // público. Em produção isso é aceitável porque a autenticação e RLS já
-    // protegem os endpoints; o rate limit é uma camada adicional.
-    return { allowed: true, remaining: RATE_LIMIT, resetAt };
+    // Fail-closed (paridade com capture-lead/notify/approve-user — M3/M4):
+    // o gateway já depende do MESMO banco para autorizar cada ação, então um
+    // RPC de rate limit indisponível significa serviço indisponível. Deixar
+    // passar (fail-open) transformaria uma falha do limiter em ausência de
+    // limite, que é exatamente o momento em que abuso escapa.
+    return { allowed: false, remaining: 0, resetAt, unavailable: true };
   }
+}
+
+/**
+ * Chaves de janela do rate limit.
+ *
+ * B1 (segredos em texto puro): `public.rate_limits.bucket` é lido em qualquer
+ * dump/backup do banco e antes recebia `cred:${x-api-key|authorization}` —
+ * ou seja, a API key (`adas_live_…`) ou o header Authorization inteiro (JWT de
+ * sessão) ficavam gravados em plaintext. Agora a credencial é hasheada (SHA-256)
+ * antes de virar chave de janela: o hash é determinístico (o limite continua
+ * valendo por credencial) mas não revela o segredo.
+ *
+ * O IP permanece legível de propósito: não é credencial, é a base do controle
+ * de spoofing (M1) e a janela é expurgada automaticamente pela própria RPC.
+ */
+export async function rateLimitBuckets(
+  cred: string,
+  ip: string,
+  hash: (input: string) => Promise<string>,
+): Promise<[string, string]> {
+  return [`cred:${await hash(cred)}`, `ip:${ip}`];
 }
 
 /* ─── API Key validation ─── */

@@ -14,7 +14,7 @@ declare module 'https://deno.land/std@0.224.0/http/server.ts' {
 }
 
 interface ImportMeta {
-  readonly main: boolean;
+  main: boolean;
 }
 
 declare module 'https://esm.sh/@supabase/supabase-js@2.49.0' {

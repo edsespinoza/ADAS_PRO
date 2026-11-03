@@ -116,8 +116,17 @@ export async function handler(req: Request, deps: ApproveUserDeps): Promise<Resp
       return json({ error: 'Muitas requisições. Aguarde 1 minuto.' }, 429);
     }
 
-    // 3. Executar ação
-    const body = await req.json();
+    // 3. Executar ação — B3: teto real no stream (o content-length sozinho é
+    // forjável via chunked) e B5: JSON inválido vira 400, não 500.
+    const raw = await req.text();
+    if (raw.length > 65536) return json({ error: 'Payload muito grande.' }, 413);
+    let body: any = {};
+    if (raw.trim()) {
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); }
+      catch { return json({ error: 'JSON inválido.' }, 400); }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
+    }
     const { action, targetId, updates } = body;
 
     const VALID_ACTIONS = ['approve', 'block', 'unblock', 'update', 'delete', 'create'];

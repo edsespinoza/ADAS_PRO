@@ -116,6 +116,9 @@ function req(opts: {
   return {
     method: opts.method ?? 'POST',
     headers,
+    // B3: o handler lê o corpo com teto real no stream — o fake precisa
+    // expor text() além de json().
+    text: async () => raw,
     json: async () => {
       if (opts.rawBody !== undefined) return JSON.parse(opts.rawBody);
       return opts.body;
@@ -292,10 +295,31 @@ Deno.test('evento inválido → 400', async () => {
   assertEquals((await body(res)).error, 'Evento inválido.');
 });
 
-Deno.test('JSON inválido → 500', async () => {
+Deno.test('JSON inválido → 400 (B5: era 500, erro do cliente como erro do servidor)', async () => {
   const { deps } = makeDeps();
   const res = await handler(req({ auth: 'Bearer x', rawBody: '{not json' }), deps);
-  assertEquals(res.status, 500);
+  assertEquals(res.status, 400);
+  assertEquals((await body(res)).error, 'JSON inválido.');
+});
+
+Deno.test('B3: body grande SEM content-length é cortado no stream → 413', async () => {
+  const { deps } = makeDeps();
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      const chunk = new TextEncoder().encode('x'.repeat(4 * 1024));
+      for (let i = 0; i < 20; i++) c.enqueue(chunk); // 80 KB, sem header
+      c.close();
+    },
+  });
+  const request = new Request('http://test.local/', {
+    method: 'POST',
+    headers: { authorization: 'Bearer x' },
+    body: stream,
+    duplex: 'half',
+  } as RequestInit);
+  assertEquals(request.headers.get('content-length'), null, 'premissa do teste: sem content-length');
+  const res = await handler(request, deps);
+  assertEquals(res.status, 413);
 });
 
 /* ─── handler: destinatário + envio ─── */

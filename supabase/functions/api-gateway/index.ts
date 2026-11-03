@@ -10,7 +10,7 @@ import {
   CONTENT_MAP, CATEGORIES, MFA_REQUIRED_ACTIONS, RATE_LIMIT, RATE_WINDOW_MS,
   bodyTooLarge, checkRateLimit, evaluateAccess, isValidContentId, paginate,
   readJsonBody,
-  requireMfa, sha256Hex, validateApiKey, validateJwt,
+  requireMfa, rateLimitBuckets, sha256Hex, validateApiKey, validateJwt,
   type ApiKeyDeps, type GatewayDeps, type JwtDeps,
 } from './handler.ts';
 
@@ -102,12 +102,17 @@ serve(async (req) => {
     const clientIp = xffParts.length ? xffParts[xffParts.length - 1] : 'unknown';
     const cred = req.headers.get('x-api-key') || req.headers.get('authorization') || 'anonymous';
 
-    let allowed = true, remaining = RATE_LIMIT, resetAt = 0;
-    for (const bucket of [`cred:${cred}`, `ip:${clientIp}`]) {
+    let allowed = true, unavailable = false, remaining = RATE_LIMIT, resetAt = 0;
+    for (const bucket of await rateLimitBuckets(cred, clientIp, sha256Hex)) {
       const r = await checkRateLimit(bucket, rateLimitDeps);
+      if (r.unavailable) unavailable = true;
       if (!r.allowed) allowed = false;
       remaining = Math.min(remaining, r.remaining);
       resetAt = Math.max(resetAt, r.resetAt);
+    }
+    if (unavailable) {
+      // Fail-closed: o limiter falhou — 503 (não 429, que culparia o cliente).
+      return json({ ok:false, error:'Serviço temporariamente indisponível. Tente novamente.', code:'RATE_LIMIT_UNAVAILABLE' }, 503, origin);
     }
     if (!allowed) {
       return json({ ok:false, error:'Rate limit excedido. Tente novamente em breve.', code:'RATE_LIMITED' }, 429, origin);

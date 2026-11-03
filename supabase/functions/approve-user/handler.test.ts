@@ -307,6 +307,41 @@ Deno.test('payload acima de 65KB retorna 413', async () => {
   assertEquals(await res.json(), { error: 'Payload muito grande.' });
 });
 
+Deno.test('B3: body grande SEM content-length é cortado no stream → 413', async () => {
+  // O atalho por content-length é forjável (chunked). Sem teto no stream,
+  // req.json() lia o corpo inteiro em memória antes de qualquer validação.
+  const { deps } = makeDeps();
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      const chunk = new TextEncoder().encode('x'.repeat(4 * 1024));
+      for (let i = 0; i < 20; i++) c.enqueue(chunk); // 80 KB, sem header
+      c.close();
+    },
+  });
+  const req = new Request('http://test.local/', {
+    method: 'POST',
+    headers: { authorization: 'Bearer t' },
+    body: stream,
+    duplex: 'half',
+  } as RequestInit);
+  assertEquals(req.headers.get('content-length'), null, 'premissa do teste: sem content-length');
+  const res = await handler(req, deps);
+  assertEquals(res.status, 413);
+  assertEquals(await res.json(), { error: 'Payload muito grande.' });
+});
+
+Deno.test('B5: JSON inválido → 400 (antes era 500)', async () => {
+  const { deps } = makeDeps();
+  const req = new Request('http://test.local/', {
+    method: 'POST',
+    headers: { authorization: 'Bearer t' },
+    body: '{nao é json',
+  });
+  const res = await handler(req, deps);
+  assertEquals(res.status, 400);
+  assertEquals(await res.json(), { error: 'JSON inválido.' });
+});
+
 Deno.test('approve de target com role menor retorna 200 e grava audit_logs', async () => {
   const { deps, state } = makeDeps({ target: { id: 't-1', role: 'membro' } });
   const res = await handler(post({ action: 'approve', targetId: 't-1' }), deps);

@@ -11,7 +11,7 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   CONTENT_MAP, RATE_LIMIT, bodyTooLarge, checkRateLimit, evaluateAccess,
-  isValidContentId, paginate, readJsonBody, requireMfa, validateApiKey,
+  isValidContentId, paginate, rateLimitBuckets, readJsonBody, requireMfa, validateApiKey,
   type ApiKeyDeps, type ContentItem,
 } from './handler.ts';
 
@@ -253,19 +253,27 @@ Deno.test('payload: sem body (GET) devolve objeto vazio', async () => {
 Deno.test('REGRESSÃO alto: gateway e get-download-url usam o MESMO catálogo', async () => {
   // A divergência original: cópia própria no gateway com 13 de 23 itens.
   // O catálogo agora vive em _shared/content-map.ts e é importado pelas duas.
-  const gdu = await Deno.readTextFile(
+  // Desde #114 a lógica de get-download-url mora em handler.ts (o index.ts é
+  // só wiring), então o import é conferido no handler e a ausência de cópia
+  // local, nos dois arquivos.
+  const handlerSrc = await Deno.readTextFile(
+    new URL('../get-download-url/handler.ts', import.meta.url),
+  );
+  const indexSrc = await Deno.readTextFile(
     new URL('../get-download-url/index.ts', import.meta.url),
   );
   assertEquals(
-    gdu.includes("from '../_shared/content-map.ts'"),
+    handlerSrc.includes("from '../_shared/content-map.ts'"),
     true,
-    'get-download-url deve importar o catálogo compartilhado',
+    'get-download-url/handler.ts deve importar o catálogo compartilhado',
   );
-  assertEquals(
-    gdu.includes("content-map.ts'") && !/const CONTENT_MAP: Record/.test(gdu),
-    true,
-    'get-download-url não deve redefinir o mapa localmente',
-  );
+  for (const [name, src] of [['handler.ts', handlerSrc], ['index.ts', indexSrc]]) {
+    assertEquals(
+      /const CONTENT_MAP: Record/.test(src),
+      false,
+      `get-download-url/${name} não deve redefinir o mapa localmente`,
+    );
+  }
 });
 
 Deno.test('catálogo compartilhado tem 23 itens com categorias e níveis válidos', async () => {
@@ -306,11 +314,44 @@ Deno.test('rate limit: conta acima do limite bloqueia', async () => {
   assertEquals(r.remaining, 0);
 });
 
-Deno.test('rate limit: falha do banco é fail-open', async () => {
+Deno.test('rate limit: falha do banco é fail-closed (503, não passa)', async () => {
+  // Antes: fail-open — o RPC de rate limit caído liberava TODAS as requisições,
+  // exatamente no momento em que o abuso escapa. Agora o chamador devolve 503.
   const r = await checkRateLimit('ip:1.1.1.1', {
     incrementRateLimit: async () => { throw new Error('db down'); },
   }, 0);
-  assertEquals(r.allowed, true);
+  assertEquals(r.allowed, false);
+  assertEquals(r.unavailable, true, 'indisponibilidade deve ser sinalizada p/ 503');
+});
+
+Deno.test('rate limit: rpc devolvendo null também é fail-closed', async () => {
+  const r = await checkRateLimit('ip:1.1.1.1', { incrementRateLimit: async () => null }, 0);
+  assertEquals(r.allowed, false);
+  assertEquals(r.unavailable, true);
+});
+
+/* ─── B1: bucket sem segredo em texto puro ─── */
+
+Deno.test('B1: bucket da credencial é hasheado — API key/JWT nunca vão ao banco', async () => {
+  const key = 'adas_live_segredo123';
+  const jwt = 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.segredo';
+  const hash = async (s: string) => 'sha:' + s.length;
+
+  for (const cred of [key, jwt, 'anonymous']) {
+    const [credBucket, ipBucket] = await rateLimitBuckets(cred, '203.0.113.9', hash);
+    assertEquals(credBucket.startsWith('cred:'), true);
+    assertEquals(credBucket.includes(cred), false, `credencial vazou no bucket: ${credBucket}`);
+    assertEquals(ipBucket, 'ip:203.0.113.9', 'IP permanece legível (auditoria de spoofing, M1)');
+  }
+});
+
+Deno.test('B1: bucket é determinístico (o limite continua valendo por credencial)', async () => {
+  const hash = async (s: string) => 'h(' + s + ')';
+  const a = await rateLimitBuckets('adas_live_abc', '1.1.1.1', hash);
+  const b = await rateLimitBuckets('adas_live_abc', '1.1.1.1', hash);
+  assertEquals(a, b);
+  const c = await rateLimitBuckets('adas_live_outro', '1.1.1.1', hash);
+  assertEquals(a[0] !== c[0], true, 'credenciais distintas precisam de buckets distintos');
 });
 
 /* ═══════════ Paginação ═══════════ */

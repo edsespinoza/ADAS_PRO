@@ -667,20 +667,25 @@ const AUTH = (function () {
           // (nem membros, nem roles privilegiados). Impede bypass via seeds offline
           // se a rede/Supabase estiver comprometido — sessões locais são exclusivas
           // do modo offline (Supabase ausente).
-          // Distingue erro de credenciais (400/401) de falha de conectividade para mensagem correta.
-          const isCredentialError = error.status === 400 || error.status === 401 ||
-            /invalid.*login|invalid.*credential|email.*not.*confirm/i.test(error.message || '');
+          //
+          // Distingue erro de CREDENCIAL de falha de CONECTIVidade. Sem isso, um
+          // outage (DNS do projeto Supabase fora do ar, supabase.co inacessível)
+          // era reportado como "E-mail ou senha incorretos." — o usuário tentava
+          // de novo achando que a senha estava errada (bug.md B6/#115).
+          // status ausente/0 = o fetch nem completou; rede caída NUNCA pode ser
+          // reportada como credencial inválida.
+          const msg = error.message || '';
+          const isNetworkError = !error.status || error.status === 0 ||
+            /failed to fetch|fetch failed|networkerror|load failed|err_name_not_resolved|timed? ?out/i.test(msg);
+          const isCredentialError = !isNetworkError && (
+            error.status === 400 || error.status === 401 ||
+            /invalid.*login|invalid.*credential|email.*not.*confirm/i.test(msg));
           _loadFromLocalStorage();
-          _seedDefaultUsersLocal();
-          const localUser = Object.values(_users).find(u => u.email.toLowerCase() === emailClean);
-          if (localUser && ['superadmin','admin','gestor'].includes(localUser.role)) {
-            _hitRateLimit(emailClean, rate);
-            return { ok:false, msg: isCredentialError
-              ? 'E-mail ou senha incorretos.'
-              : 'Sistema de autenticação temporariamente indisponível. Tente novamente em instantes.' };
-          }
+          await _seedDefaultUsersLocal();
           _hitRateLimit(emailClean, rate);
-          return { ok:false, msg:'E-mail ou senha incorretos.' };
+          return { ok:false, msg: isCredentialError
+            ? 'E-mail ou senha incorretos.'
+            : 'Sistema de autenticação temporariamente indisponível. Tente novamente em instantes.' };
         }
 
         let user = await _sbLoadUser(data.user.id);
@@ -689,7 +694,7 @@ const AUTH = (function () {
         // tenta criar automaticamente.
         if (!user) {
           _loadFromLocalStorage();
-          _seedDefaultUsersLocal();
+          await _seedDefaultUsersLocal();
 
           // 1) Tenta sync de seed local (admin/superadmin/gestor)
           const seedUser = Object.values(_users).find(u => u.email.toLowerCase() === emailClean);
@@ -795,7 +800,13 @@ const AUTH = (function () {
       } catch(e) {
         console.warn('[AUTH] login error:', e.message);
         _hitRateLimit(emailClean, rate);
-        return { ok:false, msg:'Erro ao conectar. Tente novamente.' };
+        // Exceção lançada = o fetch nem completou (rede/DNS/CORS) ou o SDK
+        // quebrou. Nunca é erro de credencial — não dizer "senha incorreta".
+        const isNet = e instanceof TypeError ||
+          /fetch|network|load failed|err_name_not_resolved|timed? ?out/i.test(e.message || '');
+        return { ok:false, msg: isNet
+          ? 'Não foi possível conectar ao servidor. Verifique sua conexão com a internet.'
+          : 'Erro ao conectar. Tente novamente.' };
       }
     }
 

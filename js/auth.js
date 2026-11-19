@@ -916,7 +916,7 @@ const AUTH = (function () {
     if (!nameSafe||!emailClean||!passClean)      return { ok:false, msg:'Preencha todos os campos obrigatórios.' };
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailClean)) return { ok:false, msg:'E-mail inválido.' };
     if (passClean.length < 8)                    return { ok:false, msg:'A senha deve ter no mínimo 8 caracteres.' };
-    if (!/[A-Z]/.test(passClean))                return { ok:false, msg:'A senha deve conter ao menos uma letra maiúscula.' };
+    if (!/[A-Za-z]/.test(passClean))             return { ok:false, msg:'A senha deve conter ao menos uma letra.' };
     if (!/[0-9]/.test(passClean))                return { ok:false, msg:'A senha deve conter ao menos um número.' };
     if (nameSafe.length < 2)                     return { ok:false, msg:'Nome inválido.' };
 
@@ -2108,7 +2108,7 @@ const AUTH = (function () {
     // maiúscula/número, então uma conta redefinida por reset ficava com senha
     // mais fraca que a exigida no cadastro.
     if (!newPassword || newPassword.length < 8) return { ok:false, msg:'A senha deve ter no mínimo 8 caracteres.' };
-    if (!/[A-Z]/.test(newPassword))             return { ok:false, msg:'A senha deve conter ao menos uma letra maiúscula.' };
+    if (!/[A-Za-z]/.test(newPassword))          return { ok:false, msg:'A senha deve conter ao menos uma letra.' };
     if (!/[0-9]/.test(newPassword))             return { ok:false, msg:'A senha deve conter ao menos um número.' };
 
     const breach = await checkBreachedPassword(newPassword);

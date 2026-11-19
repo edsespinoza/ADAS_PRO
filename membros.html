@@ -1078,7 +1078,7 @@
 <script src="js/supabase.min.js" integrity="sha384-sfbOag7cEcqn2DK53T/iBNAH/2cMCf7bSzJDwBhV117A0z/NIj9Usei1jKIBY1Ae" crossorigin="anonymous"></script>
 <!-- ─── ADAS PRO Scripts ─── -->
 <script src="js/supabase-config.js?v=20260815" integrity="sha384-/fDwQ9GeMITLZQdWK6fEGcHNV7mrxDwmDfnSF5edS3zFzyjQwH/av08r639qWCFX"></script>
-<script src="js/auth.js?v=20260815" integrity="sha384-PRqh8EbCRFmTvs6UI++O7LGnt0qpGN4+mYvhDHnqv4rrFrpOxxg5a+QLNRMkpKFZ"></script>
+<script src="js/auth.js?v=20260815" integrity="sha384-jTRRdIUDb6Y/Nwp0WRp3bjeJ1oWr0MId0ybpJC5/oPPrW3KSNXTC4SXQgks0IgTE"></script>
 <script src="js/purify.min.js?v=20260815" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a"></script>
 
 <!-- Overlay de carregamento -->
@@ -2106,7 +2106,7 @@ function _renderBulletin(b) {
   // 17. Informações adicionais (corpo livre do WYSIWYG)
   const body = (b.content || '').trim();
   if (body && _stripHtml(body) !== summary && _stripHtml(body) !== _stripHtml(b.summary || ''))
-    S.push({t:'Informações adicionais', h:DOMPurify ? DOMPurify.sanitize(body) : body});
+    S.push({t:'Informações adicionais', h: DOMPurify ? DOMPurify.sanitize(body) : esc(body)});
 
   // Montagem final: TOC + seções numeradas
   const toc = S.map((s,i)=>`<button class="blt-toc-chip" data-act="scrollToBltSec" data-i="${i}">${i+1}. ${esc(s.t)}</button>`).join('');
@@ -2215,7 +2215,7 @@ function _renderNewsletterBulletin(b) {
   // 8. Additional content (WYSIWYG body)
   const body = (b.content || '').trim();
   if (body && _stripHtml(body) !== _stripHtml(summary))
-    sections.push({ t: 'Informações adicionais', h: DOMPurify ? DOMPurify.sanitize(body) : body });
+    sections.push({ t: 'Informações adicionais', h: DOMPurify ? DOMPurify.sanitize(body) : esc(body) });
 
   // 9. Footer / credits
   if (b.referenceDocs && b.referenceDocs.length) {

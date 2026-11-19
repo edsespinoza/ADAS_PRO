@@ -1,9 +1,9 @@
 /* ═══════════════════════════════════════════════════════════
-   ADAS PRO — Service Worker v1.3.1
+   ADAS PRO — Service Worker v1.3.4
    Stale-while-revalidate static · Network-only API · Offline PDFs
    ═══════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'v1.3.2';
+const CACHE_VERSION = 'v1.3.4';
 const CACHE_PREFIX = 'adaspro';
 
 const APP_SHELL_CACHE = `${CACHE_PREFIX}-shell-${CACHE_VERSION}`;
@@ -18,12 +18,11 @@ const ALL_CACHES = [
   FONT_CACHE, API_CACHE, OFFLINE_CACHE
 ];
 
+// Shell mínimo: apenas assets públicos/estáticos. Páginas autenticadas não
+// entram no pre-cache para evitar servir conteúdo sensível stale/offline.
 const APP_SHELL = [
   '/',
   '/login.html',
-  '/membros.html',
-  '/admin.html',
-  '/superadmin.html',
   '/css/style.css',
   '/css/auth.css',
   '/js/auth.js',
@@ -33,6 +32,36 @@ const APP_SHELL = [
 ];
 
 const SUPABASE_URL = 'https://zqydyyticvtmirjzskly.supabase.co';
+
+// Páginas HTML públicas que podem ser cacheadas para fallback offline.
+// Rotas autenticadas/admin nunca são armazenadas nem servidas do cache.
+const PUBLIC_HTML_PATHS = new Set([
+  '/',
+  '/index.html',
+  '/login',
+  '/login.html',
+  '/reset-password',
+  '/reset-password.html',
+  '/mfa-verify',
+  '/mfa-verify.html',
+  '/verificar',
+  '/verificar.html',
+  '/lgpd',
+  '/lgpd.html',
+  '/certifications',
+  '/certifications.html',
+  '/api-docs',
+  '/api-docs.html',
+  '/404.html'
+]);
+
+function isProtectedNavigationPath(pathname) {
+  return /^(\/admin|\/superadmin|\/membros|\/email-config)(\/|\.html$|$)/.test(pathname);
+}
+
+function canCachePublicHtml(pathname) {
+  return PUBLIC_HTML_PATHS.has(pathname);
+}
 
 /* ─── Install: pre-cache app shell ─── */
 self.addEventListener('install', e => {
@@ -95,7 +124,7 @@ self.addEventListener('fetch', e => {
 
   /* HTML navigation → network-first with offline fallback */
   if (request.mode === 'navigate' || request.headers.get('accept')?.includes('text/html')) {
-    e.respondWith(networkFirstWithFallback(request));
+    e.respondWith(networkFirstWithFallback(request, url));
     return;
   }
 
@@ -137,16 +166,36 @@ function networkFirst(request) {
   );
 }
 
-function networkFirstWithFallback(request) {
+function networkFirstWithFallback(request, url) {
+  const pathname = url ? url.pathname : new URL(request.url).pathname;
+
+  // Rotas autenticadas: nunca cachear nem servir conteúdo sensível do cache.
+  if (isProtectedNavigationPath(pathname)) {
+    return fetch(request).catch(() =>
+      new Response('Offline', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+      })
+    );
+  }
+
   return fetch(request).then(resp => {
-    if (resp.ok) {
+    if (resp.ok && canCachePublicHtml(pathname)) {
       const clone = resp.clone();
       caches.open(STATIC_CACHE).then(c => c.put(request, clone));
     }
     return resp;
-  }).catch(() =>
-    caches.open(STATIC_CACHE).then(c => c.match(request)).then(cached => cached || caches.open(APP_SHELL_CACHE).then(c2 => c2.match('/login.html')))
-  );
+  }).catch(() => {
+    if (!canCachePublicHtml(pathname)) {
+      return new Response('Offline', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }
+      });
+    }
+    return caches.open(STATIC_CACHE).then(c => c.match(request)).then(cached =>
+      cached || caches.open(APP_SHELL_CACHE).then(c2 => c2.match('/login.html'))
+    );
+  });
 }
 
 /* ─── Background Sync ─── */

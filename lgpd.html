@@ -495,6 +495,15 @@
       }, 1200);
     }
 
+    function _esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function _loadRequests(){
       const section = document.getElementById('lgpd-request-list-section');
       const list    = document.getElementById('lgpd-request-list');
@@ -517,12 +526,12 @@
       list.innerHTML = mine.reverse().map(r => `
         <div class="lgpd-request-row">
           <div class="lgpd-request-head">
-            <span class="lgpd-request-id">${r.id}</span>
-            <span class="lgpd-request-type">${labels[r.type]||r.type}</span>
-            <span class="lgpd-request-status">${statusLabels[r.status]||r.status}</span>
+            <span class="lgpd-request-id">${_esc(r.id)}</span>
+            <span class="lgpd-request-type">${_esc(labels[r.type] || r.type)}</span>
+            <span class="lgpd-request-status">${_esc(statusLabels[r.status] || r.status)}</span>
           </div>
-          <div class="lgpd-request-date">${_fmtDate(r.createdAt)}</div>
-          <div class="lgpd-request-detail">${r.detail}</div>
+          <div class="lgpd-request-date">${_esc(_fmtDate(r.createdAt))}</div>
+          <div class="lgpd-request-detail">${_esc(r.detail)}</div>
         </div>`).join('');
     }
 

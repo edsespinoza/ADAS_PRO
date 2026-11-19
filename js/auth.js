@@ -528,8 +528,14 @@ const AUTH = (function () {
                 }
               } else {
                 if (_cancelled) return;
-                await _sb.auth.signOut();
-                localStorage.removeItem(SESSION_KEY);
+                // Em fluxo de recuperação de senha a sessão Supabase Auth precisa
+                // permanecer ativa para permitir updateUser({ password }) mesmo sem
+                // perfil válido em public.users. Não derruba a sessão nessa página.
+                const _isRecoveryPage = /reset-password/i.test(window.location.pathname || '');
+                if (!_isRecoveryPage) {
+                  await _sb.auth.signOut();
+                  localStorage.removeItem(SESSION_KEY);
+                }
               }
             }
             clearTimeout(_sbTimer);
@@ -2193,7 +2199,14 @@ const AUTH = (function () {
     verifyMFA, logAudit, getAuditLogs, resetPassword, updatePassword,
     toggleFavorite, getUserFavorites, isFavorite,
     uploadFile, getSignedUrl, callEdgeFunction,
-    onAuthStateChange: (cb) => { if (_sb) _sb.auth.onAuthStateChange(cb); },
+    onAuthStateChange: (cb) => { if (_sb) return _sb.auth.onAuthStateChange(cb); return { data: { subscription: { unsubscribe(){} } } }; },
+    getSupabaseClient: () => _sb,
+    getMode: () => _mode,
+    isSupabaseReady: () => !!(_sb && _mode === 'supabase'),
+    async getSupabaseSession() {
+      if (!_sb) return null;
+      try { const { data } = await _sb.auth.getSession(); return data?.session || null; } catch { return null; }
+    },
     isOfflineMode: () => _offlineMode,
     reset: () => { _initPromise = null; },
     getVersion: () => ({ ...VERSION }),

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://zqydyyticvtmirjzskly.supabase.co"/>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="css/style.css?v=20260815" integrity="sha384-Di7SRRlyBP2toC2zDodx2EJP1Q/RBTE6/IEA5/3IwvQD9vgKCs7U7b2DAgvvos+I" />
-  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-ej7SvI5Zp6TDU+QfkaFsiSSG0xknpzNaXmQWhIb2dlQp7d0BL1cR+zVQNzM5xB12" />
+  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-wknU2Rr/xxy0tP2plNcXoMqYY6Dmmu75TPtgu2axseUaj22JcDdFmxBhNLCpxWGU" />
   <link rel="stylesheet" href="css/marketplace.css" integrity="sha384-7hUfuvGXAjtLT4VHb/WlM1ElwpD7HmtO1TGY3R53K1nxZ+WJMtcALM7NHhcgr0WH" />
   <link rel="stylesheet" href="css/whatsapp.css" integrity="sha384-R5JE6Ik1NR+WOPYFgqrYH2UIv+CpaOBtM4Oi8w4bmTt/RgokVOu9qBCZTHe9Kv0Z" />
   <style>
@@ -657,7 +657,15 @@
       </div>
     </div>
     <input type="hidden" id="pRole" value="membro"/>
-    <div class="modal-section-title">Categorias liberadas</div>
+    <div class="modal-section-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+      <span>Categorias liberadas</span>
+      <span id="permCountLabel" style="font-size:.72rem;color:rgba(255,255,255,.45);font-weight:500;text-transform:none;letter-spacing:0">0/0 selecionadas</span>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button type="button" class="modal-btn modal-btn-secondary" style="padding:6px 12px;font-size:.78rem" data-act="permBulk" data-mode="all">✓ Permitir todas</button>
+      <button type="button" class="modal-btn modal-btn-secondary" style="padding:6px 12px;font-size:.78rem" data-act="permBulk" data-mode="none">✕ Negar todas</button>
+      <button type="button" class="modal-btn modal-btn-secondary" style="padding:6px 12px;font-size:.78rem" data-act="permBulk" data-mode="invert">⇄ Inverter</button>
+    </div>
     <div class="permissions-grid" id="pPerms"></div>
     <div style="margin-top:16px;border-top:1px solid rgba(255,255,255,.06);padding-top:12px">
       <div style="display:flex;align-items:center;justify-content:space-between;cursor:pointer" data-act="toggleDownloads">
@@ -834,6 +842,7 @@ window.__acts = {
   toggleDownloads:() => toggleUserDownloads(),
   resetPwd:       () => sendPasswordResetToUser(),
   savePerms:      () => saveUserPerms(),
+  permBulk:       el => permBulkAction(el.dataset.mode),
   fileSelected:   el => onFileSelected(el),
   clearFile:      () => clearFileInput(),
   saveContentAct: () => saveContent(),
@@ -1518,9 +1527,20 @@ function openPermModal(userId) {
   const targetRoleLv = _ROLE_LV[user.role] || 0;
   selectRole(targetRoleLv > callerLv ? session.role : (user.role || 'membro'));
 
-  document.getElementById('pPerms').innerHTML = CATS.map(c =>
-    `<label class="permission-item"><input type="checkbox" value="${c.id}" ${(user.permissions||[]).includes(c.id)?'checked':''}/>${c.icon} ${c.label}</label>`
-  ).join('');
+  document.getElementById('pPerms').innerHTML = CATS.map(c => {
+    const checked = (user.permissions||[]).includes(c.id);
+    return `<label class="permission-item ${checked ? 'is-checked' : ''}" data-cat="${c.id}">
+      <input type="checkbox" value="${c.id}" ${checked?'checked':''}/>
+      <span class="perm-icon">${c.icon}</span>
+      <span class="perm-label">${c.label}</span>
+      <span class="perm-state">${checked ? 'Permitido' : 'Negado'}</span>
+    </label>`;
+  }).join('');
+  document.querySelectorAll('#pPerms input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', () => { syncPermItemState(cb); updatePermCount(); });
+    syncPermItemState(cb);
+  });
+  updatePermCount();
   // Colapsa histórico de downloads ao abrir novo usuário
   const dlWrap = document.getElementById('userDownloadsWrap');
   const dlIcon = document.getElementById('downloadsToggleIcon');
@@ -1536,11 +1556,41 @@ async function applyPlan(userId, planId) {
   const plan = s.plans.find(p=>p.id===planId);
   if (plan) {
     document.querySelectorAll('#pPerms input[type="checkbox"]').forEach(cb => {
-      cb.checked = plan.defaultCategories.includes(cb.value);
+      cb.checked = (plan.defaultCategories || []).includes(cb.value);
+      syncPermItemState(cb);
     });
+    updatePermCount();
   }
   showToast(`✅ Plano "${plan?.name || planId}" aplicado!`);
 }
+function syncPermItemState(input) {
+  const item = input.closest('.permission-item');
+  if (!item) return;
+  const checked = !!input.checked;
+  item.classList.toggle('is-checked', checked);
+  const state = item.querySelector('.perm-state');
+  if (state) state.textContent = checked ? 'Permitido' : 'Negado';
+}
+
+function updatePermCount() {
+  const inputs = [...document.querySelectorAll('#pPerms input[type="checkbox"]')];
+  const total = inputs.length;
+  const selected = inputs.filter(i => i.checked).length;
+  const label = document.getElementById('permCountLabel');
+  if (label) label.textContent = `${selected}/${total} selecionadas`;
+}
+
+function permBulkAction(mode) {
+  const inputs = [...document.querySelectorAll('#pPerms input[type="checkbox"]')];
+  inputs.forEach(i => {
+    if (mode === 'all') i.checked = true;
+    else if (mode === 'none') i.checked = false;
+    else if (mode === 'invert') i.checked = !i.checked;
+    syncPermItemState(i);
+  });
+  updatePermCount();
+}
+
 async function saveUserPerms() {
   if (!editingUserId) return;
   const status      = document.getElementById('pStatus').value;

@@ -109,7 +109,9 @@ const AUTH = (function () {
   let _pendingMfaUid  = null;       // UUID Supabase do usuário aguardando MFA
   let _pendingMfaTimestamp = null;  // Date.now() quando MFA foi iniciado
 
-  /* ─── Session MAC — impede adulteração de role no localStorage (CRYPTO-002) ─── */
+  /* ─── Session integrity marker (best-effort, not cryptographic/auth boundary) ─── */
+  // Defense-in-depth only: detects casual/tamper-evident changes in localStorage.
+  // Do NOT treat as proof of authorization; server-side authz/RLS/edge checks remain authoritative.
   const _MAC_SECRET = 'adaspro_sess_mac_v4_' + (typeof SUPABASE_CONFIG !== 'undefined' ? SUPABASE_CONFIG.url : '');
   function _sessionMac(role, ts) {
     const data = (role || '') + '|' + (ts || '');
@@ -607,10 +609,10 @@ const AUTH = (function () {
       localStorage.removeItem(SESSION_KEY);
       return false;
     }
-    // Verify MAC — detects role tampering in localStorage (CRYPTO-002)
+    // Best-effort integrity check (tamper-evident). Not a cryptographic/auth boundary.
     const expectedMac = _sessionIntegrity(session.role, session.issuedAt);
     if (session.roleMac && session.roleMac !== expectedMac) {
-      console.warn('[AUTH] Session MAC mismatch — possible role tampering');
+      console.warn('[AUTH] Session integrity marker mismatch — possible tampering (best-effort check)');
       localStorage.removeItem(SESSION_KEY);
       return false;
     }
@@ -953,18 +955,37 @@ const AUTH = (function () {
       if (!_validateSessionRole(_currentSession)) { logout(); return null; }
       return _currentSession;
     }
-    // Supabase configurado: nunca aceitar sessão do localStorage (evita bypass de role)
-    if (_mode === 'supabase' || (_sbConfigured && !_demo)) return null;
-    // Pré-boot: leitura não-destrutiva. Se _users ainda não foi populado, não
-    // devemos apagar uma sessão válida só porque o usuário ainda não foi carregado
-    // (was a bug: whatsapp.js chamava getSession() no DOMContentLoaded, antes de
-    // init() terminar, e _validateSessionRole apagava adaspro_session).
+    // Supabase configurado: evitar aceitar sessão do localStorage como fonte
+    // autorizativa. Pré-boot: leitura não-destrutiva/best-effort para reduzir
+    // race; autorização sensível deve aguardar init/validação server-side.
+    if (_mode === 'supabase' || (_sbConfigured && !_demo)) {
+      if (!_bootComplete) {
+        const s = _readSessionCache(true);
+        if (!s) return null;
+        if (Date.now() > (s.expiresAt || 0)) return null;
+        const u = _users[s.userId];
+        if (u && u.status === 'blocked') return null;
+        return s; // provisória, não autoritativa
+      }
+      return null;
+    }
+    // Pré-boot local: leitura não-destrutiva.
     const s = _readSessionCache(!_bootComplete);
     if (!s) return null;
     const u = _users[s.userId];
     if (u && u.status === 'blocked') { logout(); return null; }
     _currentSession = s;
     return s;
+  }
+
+  async function getSessionAsync() {
+    try { if (_initPromise) await _initPromise; else await init(); } catch(_) {}
+    return getSession();
+  }
+
+  async function requireAuthAsync(role) {
+    try { if (_initPromise) await _initPromise; else await init(); } catch(_) {}
+    return requireAuth(role);
   }
 
   function logout() {
@@ -1017,9 +1038,14 @@ const AUTH = (function () {
   }
 
   /* ════════════════════════════════════════════
-     DEMO MODE (sempre local)
+     DEMO MODE (sempre local, apenas ambientes explicitamente habilitados)
   ════════════════════════════════════════════ */
   async function enterDemoMode(role) {
+    const demoEnabled = (typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.demoEnabled === true);
+    const onProdHost = (typeof location !== 'undefined' && /(^|\.)adaspro\.com\.br$/i.test(location.hostname || ''));
+    if (!demoEnabled || onProdHost) {
+      return { ok:false, msg:'Modo demo indisponível neste ambiente.' };
+    }
     _demo  = true;
     _mode  = 'local';
     // Reseta estado local para garantir hashes frescos independente do localStorage
@@ -1669,15 +1695,18 @@ const AUTH = (function () {
   }
   function getUserTickets(userId)  { return getAllTickets().filter(t => t.userId === userId); }
   function getTicketById(id)      { return _tickets[id] || null; }
-  function replyTicket(ticketId, authorId, message) {
+  async function replyTicket(ticketId, authorId, message) {
     const user = _users[authorId]; const session = getSession();
-    if (!_tickets[ticketId]) return false;
+    if (!_tickets[ticketId]) return { ok:false, msg:'Ticket não encontrado.' };
     _tickets[ticketId].messages.push({ id:'msg_'+Date.now().toString(36), authorId, authorName:user?.name||session?.name||'Usuário', role:(user?.role||session?.role)==='membro'?'member':'admin', message, createdAt:Date.now() });
     _tickets[ticketId].updatedAt = Date.now();
     if (['admin','gestor'].includes(user?.role||session?.role) && _tickets[ticketId].status==='open') _tickets[ticketId].status = 'in-progress';
     _sbUpsertTicket(_tickets[ticketId]);
+
+    let notified = null;
+    let notifyMsg = null;
     // #112: e-mail transacional `ticket_reply` ao dono do ticket — só quando o
-    // autor é staff (membro não recebe e-mail da própria resposta). Fire-and-forget.
+    // autor é staff (membro não recebe e-mail da própria resposta).
     if (_mode === 'supabase' && _sb && !_demo) {
       const _authorRole = user?.role || session?.role;
       if (['gestor','admin','superadmin'].includes(_authorRole)) {
@@ -1686,11 +1715,22 @@ const AUTH = (function () {
         const _ownerEmail = (_tk.userEmail || _owner?.email || '').toLowerCase();
         const _authorEmail = (user?.email || session?.email || '').toLowerCase();
         if (_ownerEmail && _ownerEmail !== _authorEmail) {
-          callEdgeFunction('notify', { event:'ticket_reply', data:{ userEmail:_ownerEmail, userName:_tk.userName||_owner?.name||'', ticketTitle:_tk.title||'' } });
+          try {
+            const nr = await callEdgeFunction('notify', { event:'ticket_reply', data:{ userEmail:_ownerEmail, userName:_tk.userName||_owner?.name||'', ticketTitle:_tk.title||'' } });
+            notified = !!(nr && nr.ok);
+            if (!notified) {
+              notifyMsg = nr?.msg || 'Falha ao notificar por e-mail.';
+              console.warn('[AUTH] replyTicket: notificação não enviada:', notifyMsg);
+            }
+          } catch (e) {
+            notified = false;
+            notifyMsg = e?.message || 'Erro ao notificar por e-mail.';
+            console.warn('[AUTH] replyTicket: erro na notificação:', notifyMsg);
+          }
         }
       }
     }
-    return true;
+    return { ok:true, notified, notifyMsg };
   }
   function updateTicketStatus(ticketId, status) {
     const session = getSession();
@@ -2097,7 +2137,7 @@ const AUTH = (function () {
   /* ─── Export público ─── */
   return {
     init, seedDemoData, enterDemoMode, VERSION, CATEGORIES, PLANS, DEFAULT_SETTINGS,
-    login, register, logout, getSession, requireAuth, hasRole, checkBreachedPassword,
+    login, register, logout, getSession, getSessionAsync, requireAuth, requireAuthAsync, hasRole, checkBreachedPassword,
     getAllUsers, getUserById, getUserByEmail, approveUser, blockUser, unblockUser,
     updateUserPermissions, updateUserRole, deleteUser, createUserDirect, applyPlanToUser, getPendingCount,
     getContent, addContent, editContent, deleteContent, getContentForUser,

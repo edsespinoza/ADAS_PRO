@@ -1,33 +1,26 @@
 /* ═══════════════════════════════════════════════════════════
-   ADAS PRO — Service Worker v1.3.4
+   ADAS PRO — Service Worker v1.3.5
    Stale-while-revalidate static · Network-only API · Offline PDFs
    ═══════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'v1.3.4';
+const CACHE_VERSION = 'v1.3.5';
 const CACHE_PREFIX = 'adaspro';
 
 const APP_SHELL_CACHE = `${CACHE_PREFIX}-shell-${CACHE_VERSION}`;
 const STATIC_CACHE    = `${CACHE_PREFIX}-static-${CACHE_VERSION}`;
 const PDF_CACHE       = `${CACHE_PREFIX}-pdfs-${CACHE_VERSION}`;
 const FONT_CACHE      = `${CACHE_PREFIX}-fonts-${CACHE_VERSION}`;
-const API_CACHE       = `${CACHE_PREFIX}-api-${CACHE_VERSION}`;
 const OFFLINE_CACHE   = `${CACHE_PREFIX}-offline-${CACHE_VERSION}`;
 
 const ALL_CACHES = [
   APP_SHELL_CACHE, STATIC_CACHE, PDF_CACHE,
-  FONT_CACHE, API_CACHE, OFFLINE_CACHE
+  FONT_CACHE, OFFLINE_CACHE
 ];
 
-// Shell mínimo: apenas assets públicos/estáticos. Páginas autenticadas não
-// entram no pre-cache para evitar servir conteúdo sensível stale/offline.
+// Shell mínimo público. Assets versionados são cacheados sob demanda via SWR.
 const APP_SHELL = [
   '/',
   '/login.html',
-  '/css/style.css',
-  '/css/auth.css',
-  '/js/auth.js',
-  '/js/app.js',
-  '/js/animations.js',
   '/manifest.json'
 ];
 
@@ -110,9 +103,9 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  /* Supabase API calls → network-first */
+  /* Supabase API calls → network-only (no stale API cache; fail explicitly offline) */
   if (url.origin === SUPABASE_URL) {
-    e.respondWith(networkFirst(request));
+    e.respondWith(networkOnly(request));
     return;
   }
 
@@ -160,9 +153,12 @@ function staleWhileRevalidate(request, cacheName) {
   });
 }
 
-function networkFirst(request) {
+function networkOnly(request) {
   return fetch(request).catch(() =>
-    caches.open(API_CACHE).then(c => c.match(request)).then(cached => cached || new Response('Offline', { status: 503 }))
+    new Response(JSON.stringify({ ok: false, error: 'offline' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+    })
   );
 }
 

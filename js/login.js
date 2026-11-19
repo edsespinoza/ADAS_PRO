@@ -131,7 +131,7 @@ async function enterDemoMode(role) {
       window.location.href = r === 'superadmin' ? 'superadmin.html'
         : (r === 'admin' || r === 'gestor') ? 'admin.html' : 'membros.html';
     } else {
-      showAlert('error', 'Erro ao entrar no modo demo: ' + result.msg);
+      showAlert('error', result.msg || 'Modo demo indisponível neste ambiente.');
       if (btn) btn.disabled = false;
       if (btn) btn.textContent = role === 'admin' ? '🎯 Entrar como Admin — DEMO' : '👤 Entrar como Membro — DEMO';
     }
@@ -155,8 +155,10 @@ AUTH.init().then(() => {
 const _loginParams = new URLSearchParams(window.location.search);
 if (_loginParams.get('tab') === 'register') switchTab('register');
 
-if (typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.demoEnabled === true) {
-  document.getElementById('demoSection').style.display = 'block';
+const _onProdHost = (typeof location !== 'undefined' && /(^|\.)adaspro\.com\.br$/i.test(location.hostname || ''));
+if (!_onProdHost && typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.demoEnabled === true) {
+  const demoSection = document.getElementById('demoSection');
+  if (demoSection) demoSection.style.display = 'block';
 }
 
 // ── Event listeners ──────────────────────────────────────────────────

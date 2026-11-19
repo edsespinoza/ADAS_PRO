@@ -3088,7 +3088,7 @@
 
 <script src="js/supabase.min.js" integrity="sha384-sfbOag7cEcqn2DK53T/iBNAH/2cMCf7bSzJDwBhV117A0z/NIj9Usei1jKIBY1Ae" crossorigin="anonymous"></script>
 <script src="js/supabase-config.js?v=20260815" integrity="sha384-+zH8Lvq7S756CXZLZ7yMcfO0rC6SrSNVhFrQKNcBSx6DwYpetm/4zUGNLwTnqoII"></script>
-<script src="js/auth.js?v=20260815" integrity="sha384-8NaAEzeayKlV3LRUTThqZiuwFas35L2b+WjWqF0hQTCPNUf1tIDupZtSgBM80Xb/"></script>
+<script src="js/auth.js?v=20260815" integrity="sha384-Eh1bcXXxOKMK9Whsyl672NhDUKwrG3iCicSXHg/wxTmRV0fr2RrBEjdqOPjwfU64"></script>
 <script src="js/purify.min.js?v=20260815" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a"></script>
 <script>
 /* ─── Delegation CSP — handlers dinâmicos (data-act) + listeners propriedade ─── */
@@ -3330,6 +3330,11 @@ async function initSuperAdmin(session) {
   document.getElementById('sbAvatar').textContent = esc(initials);
   document.getElementById('sbName').textContent   = esc(session.name || 'Super Admin');
   document.getElementById('sbRole').textContent   = 'superadmin';
+
+  if (typeof AUTH.startActivityTracking === 'function') {
+    AUTH.startActivityTracking();
+    AUTH.trackPageView({ page: 'superadmin:dashboard', path: location.pathname, section: 'dashboard', trigger: 'init' }, true).catch(() => {});
+  }
 
   /* Carrega dados */
   _allUsers = _loadUsers();
@@ -4004,7 +4009,13 @@ const PAGE_TITLES = {
   ajuda:      ['Ajuda & Orientações', 'Guia de uso, versões e orientações da plataforma'],
 };
 
+var _saCurrentPage = _saCurrentPage || 'dashboard';
 function showPage(pageId, navEl) {
+  const _prevPage = _saCurrentPage || '';
+  _saCurrentPage = pageId;
+  if (_prevPage !== pageId && typeof AUTH !== 'undefined' && AUTH.trackRouteChange) {
+    AUTH.trackRouteChange('superadmin:' + _prevPage, 'superadmin:' + pageId, { area: 'superadmin' }).catch(() => {});
+  }
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.sidebar-nav-item').forEach(a => a.classList.remove('active'));
   const target = document.getElementById('page-' + pageId);

@@ -586,28 +586,65 @@
 
 <!-- ─── AUDITORIA ─── -->
 <div class="page" id="pageAuditoria">
-  <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap">
-    <select class="config-input" id="auditFilter" style="max-width:230px" data-act="refreshAudit">
-      <option value="">Todas as ações</option>
-      <option value="approve_user">Aprovações</option>
-      <option value="block_user">Bloqueios</option>
-      <option value="unblock_user">Desbloqueios</option>
-      <option value="create_user">Criações de conta</option>
-      <option value="delete_user">Exclusões</option>
-      <option value="update_role">Mudança de role</option>
-      <option value="update_permissions">Permissões</option>
-      <option value="download_content">Downloads</option>
-      <option value="reset_password_requested">Reset de senha</option>
-      <option value="reply_ticket">Respostas de ticket</option>
-    </select>
-    <button data-act="refreshAudit" class="action-btn action-btn-edit" style="width:auto;padding:8px 18px;border-radius:8px">🔄 Atualizar</button>
-    <span id="auditCount" style="font-size:.75rem;color:rgba(255,255,255,.35);margin-left:auto"></span>
+  <div class="page-tabs" style="margin-bottom:16px">
+    <div class="page-tab active" id="auditTabAdmin" data-act="switchAuditTab" data-tab="admin">📋 Ações administrativas</div>
+    <div class="page-tab" id="auditTabActivity" data-act="switchAuditTab" data-tab="activity">🧭 Atividade e caminho dos usuários</div>
   </div>
-  <div class="table-card">
-    <div class="table-card-header">
-      <div class="table-card-title">Log de Auditoria</div>
+
+  <div id="auditViewAdmin" class="page-tab-content active" style="display:block">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;flex-wrap:wrap">
+      <select class="config-input" id="auditFilter" style="max-width:230px" data-act="refreshAudit">
+        <option value="">Todas as ações</option>
+        <option value="approve_user">Aprovações</option>
+        <option value="block_user">Bloqueios</option>
+        <option value="unblock_user">Desbloqueios</option>
+        <option value="create_user">Criações de conta</option>
+        <option value="delete_user">Exclusões</option>
+        <option value="update_role">Mudança de role</option>
+        <option value="update_permissions">Permissões</option>
+        <option value="download_content">Downloads</option>
+        <option value="reset_password_requested">Reset de senha</option>
+        <option value="reply_ticket">Respostas de ticket</option>
+      </select>
+      <button data-act="refreshAudit" class="action-btn action-btn-edit" style="width:auto;padding:8px 18px;border-radius:8px">🔄 Atualizar</button>
+      <span id="auditCount" style="font-size:.75rem;color:rgba(255,255,255,.35);margin-left:auto"></span>
     </div>
-    <div id="auditTableWrap"></div>
+    <div class="table-card">
+      <div class="table-card-header">
+        <div class="table-card-title">Log de Auditoria Administrativa</div>
+        <div class="table-card-sub">Ações administrativas registradas em <code>audit_logs</code></div>
+      </div>
+      <div id="auditTableWrap"></div>
+    </div>
+  </div>
+
+  <div id="auditViewActivity" class="page-tab-content" style="display:none">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
+      <select class="config-input" id="activityUserFilter" style="max-width:260px" data-act="refreshActivityAudit">
+        <option value="">Todos os usuários</option>
+      </select>
+      <select class="config-input" id="activityActionFilter" style="max-width:220px" data-act="refreshActivityAudit">
+        <option value="">Todas as ações</option>
+        <option value="page_view">Visualização de página</option>
+        <option value="route_change">Navegação (caminho)</option>
+        <option value="login">Login</option>
+        <option value="logout">Logout</option>
+        <option value="mfa_verify">MFA verificado</option>
+      </select>
+      <input class="config-input" id="activityPathFilter" placeholder="Filtrar por página/caminho..." style="max-width:260px" data-act="refreshActivityAudit"/>
+      <button data-act="refreshActivityAudit" class="action-btn action-btn-edit" style="width:auto;padding:8px 18px;border-radius:8px">🔄 Atualizar</button>
+      <button data-act="exportActivityAudit" class="action-btn action-btn-edit" style="width:auto;padding:8px 18px;border-radius:8px">⬇️ Exportar JSON</button>
+      <span id="activityCount" style="font-size:.75rem;color:rgba(255,255,255,.35);margin-left:auto"></span>
+    </div>
+    <div class="table-card">
+      <div class="table-card-header">
+        <div>
+          <div class="table-card-title">Atividade e Caminho dos Usuários</div>
+          <div class="table-card-sub">Eventos de navegação e sessão em <code>user_activity_logs</code> (requer migration aplicada no Supabase)</div>
+        </div>
+      </div>
+      <div id="activityTableWrap"></div>
+    </div>
   </div>
 </div>
 
@@ -777,7 +814,7 @@
 <script src="js/supabase.min.js" integrity="sha384-sfbOag7cEcqn2DK53T/iBNAH/2cMCf7bSzJDwBhV117A0z/NIj9Usei1jKIBY1Ae" crossorigin="anonymous"></script>
 <!-- ─── ADAS PRO Scripts ─── -->
 <script src="js/supabase-config.js?v=20260815" integrity="sha384-+zH8Lvq7S756CXZLZ7yMcfO0rC6SrSNVhFrQKNcBSx6DwYpetm/4zUGNLwTnqoII"></script>
-<script src="js/auth.js?v=20260815" integrity="sha384-8NaAEzeayKlV3LRUTThqZiuwFas35L2b+WjWqF0hQTCPNUf1tIDupZtSgBM80Xb/"></script>
+<script src="js/auth.js?v=20260815" integrity="sha384-Eh1bcXXxOKMK9Whsyl672NhDUKwrG3iCicSXHg/wxTmRV0fr2RrBEjdqOPjwfU64"></script>
 
 <!-- Overlay de carregamento -->
 <div id="authLoading" style="position:fixed;inset:0;background:#0f1923;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999;gap:16px">
@@ -835,7 +872,10 @@ window.__acts = {
   searchLeads:    () => filterLeads(),
   refreshLeads:   () => loadLeads(),
   exportLeads:    () => exportLeadsCsv(),
-  refreshAudit:   () => loadAuditoria(),
+  refreshAudit:      () => { if (typeof _auditView !== 'undefined' && _auditView === 'activity') loadUserActivityAudit(); else loadAuditoria(); },
+  switchAuditTab:    el => switchAuditTab(el.dataset.tab, el),
+  refreshActivityAudit: () => loadUserActivityAudit(),
+  exportActivityAudit:  () => exportUserActivityAudit(),
   toggleSidebar:  () => document.getElementById('sidebar').classList.toggle('open'),
   closeModalAct:  el => closeModal(el.dataset.modal),
   pickRole:       el => selectRole(el.dataset.role),
@@ -1696,6 +1736,9 @@ async function sendPasswordResetToUser() {
 }
 
 /* ─── Auditoria ─── */
+let _auditView = 'admin';
+let _lastActivityLogs = [];
+
 const AUDIT_LABELS = {
   approve_user:'✅ Aprovação', block_user:'🚫 Bloqueio', unblock_user:'✓ Desbloqueio',
   create_user:'➕ Criação', delete_user:'🗑 Exclusão', update_role:'🔄 Role',
@@ -1703,6 +1746,47 @@ const AUDIT_LABELS = {
   reset_password_requested:'🔑 Reset senha', reply_ticket:'💬 Ticket',
   delete_ticket:'🗑 Ticket excluído',
 };
+
+const ACTIVITY_LABELS = {
+  page_view: '👁️ Visualização de página',
+  route_change: '🧭 Navegação',
+  login: '🔐 Login',
+  logout: '🚪 Logout',
+  mfa_verify: '🛡️ MFA verificado',
+  access_denied: '⛔ Acesso negado',
+  profile_update: '👤 Atualização de perfil',
+};
+
+function switchAuditTab(tab, el) {
+  _auditView = tab === 'activity' ? 'activity' : 'admin';
+  const adminTab = document.getElementById('auditTabAdmin');
+  const actTab = document.getElementById('auditTabActivity');
+  const adminView = document.getElementById('auditViewAdmin');
+  const actView = document.getElementById('auditViewActivity');
+  adminTab?.classList.toggle('active', _auditView === 'admin');
+  actTab?.classList.toggle('active', _auditView === 'activity');
+  if (adminView) adminView.style.display = _auditView === 'admin' ? 'block' : 'none';
+  if (actView) actView.style.display = _auditView === 'activity' ? 'block' : 'none';
+  if (_auditView === 'activity') {
+    populateActivityUserFilter();
+    loadUserActivityAudit();
+  } else {
+    loadAuditoria();
+  }
+}
+
+function populateActivityUserFilter() {
+  const sel = document.getElementById('activityUserFilter');
+  if (!sel) return;
+  const current = sel.value || '';
+  const users = (AUTH.getAllUsers ? AUTH.getAllUsers() : []).slice().sort((a,b) => (a.name||'').localeCompare(b.name||''));
+  sel.innerHTML = `<option value="">Todos os usuários</option>` + users.map(u => {
+    const id = esc(u.id || '');
+    const label = esc(`${u.name || u.email || u.id} (${u.role || 'membro'})`);
+    return `<option value="${id}">${label}</option>`;
+  }).join('');
+  if (current) sel.value = current;
+}
 
 async function loadAuditoria() {
   const wrap = document.getElementById('auditTableWrap');
@@ -1715,9 +1799,10 @@ async function loadAuditoria() {
 
   if (!result.ok) {
     wrap.innerHTML = emptyState('⚠️', 'Erro ao carregar auditoria', result.msg);
+    if (countEl) countEl.textContent = '';
     return;
   }
-  const logs = result.data;
+  const logs = result.data || [];
   if (countEl) countEl.textContent = logs.length + ' registro' + (logs.length !== 1 ? 's' : '');
 
   if (!logs.length) {
@@ -1731,14 +1816,14 @@ async function loadAuditoria() {
     const target = AUTH.getUserById(l.target_id);
     const targetTxt = target ? esc(target.name) : (l.target_id && l.target_id.length > 2 ? esc(l.target_id.slice(0,20)) : '—');
     const label = AUDIT_LABELS[l.action] || l.action;
-    const details = l.details ? JSON.stringify(l.details).slice(0,60) : '';
+    const details = l.details ? JSON.stringify(l.details).slice(0,80) : '';
     const dt = new Date(l.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
     return `<tr>
       <td style="font-size:.75rem;color:rgba(255,255,255,.4);white-space:nowrap">${dt}</td>
-      <td><span style="font-size:.76rem;background:rgba(0,180,216,.12);color:#00B4D8;padding:2px 8px;border-radius:4px;white-space:nowrap">${label}</span></td>
+      <td><span style="font-size:.76rem;background:rgba(0,180,216,.12);color:#00B4D8;padding:2px 8px;border-radius:4px;white-space:nowrap">${esc(label)}</span></td>
       <td style="font-size:.8rem;color:rgba(255,255,255,.7)">${actorTxt}</td>
       <td style="font-size:.8rem;color:rgba(255,255,255,.5)">${targetTxt}</td>
-      <td style="font-size:.72rem;color:rgba(255,255,255,.3);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(details)}">${esc(details)}</td>
+      <td style="font-size:.72rem;color:rgba(255,255,255,.3);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(details)}">${esc(details)}</td>
     </tr>`;
   }).join('');
 
@@ -1748,6 +1833,81 @@ async function loadAuditoria() {
     </tr></thead>
     <tbody>${rows}</tbody>
   </table>`;
+}
+
+async function loadUserActivityAudit() {
+  const wrap = document.getElementById('activityTableWrap');
+  const countEl = document.getElementById('activityCount');
+  if (!wrap) return;
+  wrap.innerHTML = skeletonTable(6, 6);
+
+  if (!AUTH.getActivityLogs) {
+    wrap.innerHTML = emptyState('⚠️', 'Rastreamento indisponível', 'Atualize a aplicação e aplique a migration de atividade no Supabase.');
+    if (countEl) countEl.textContent = '';
+    return;
+  }
+
+  const filters = {
+    userId: document.getElementById('activityUserFilter')?.value || '',
+    action: document.getElementById('activityActionFilter')?.value || '',
+    page: document.getElementById('activityPathFilter')?.value || '',
+    path: document.getElementById('activityPathFilter')?.value || '',
+  };
+  const result = await AUTH.getActivityLogs(filters, 300);
+  if (!result.ok) {
+    const msg = /relation .*user_activity_logs.* does not exist|Could not find the table/i.test(result.msg || '')
+      ? 'A tabela <code>user_activity_logs</code> ainda não foi aplicada no Supabase. Execute a migration <code>20261119_user_activity_logs.sql</code>.'
+      : esc(result.msg || 'Erro ao carregar atividade.');
+    wrap.innerHTML = emptyState('⚠️', 'Não foi possível carregar a atividade', msg);
+    if (countEl) countEl.textContent = '';
+    return;
+  }
+
+  const logs = result.data || [];
+  _lastActivityLogs = logs;
+  if (countEl) countEl.textContent = logs.length + ' evento' + (logs.length !== 1 ? 's' : '');
+  populateActivityUserFilter();
+
+  if (!logs.length) {
+    wrap.innerHTML = emptyState('🧭', 'Nenhuma atividade registrada', 'Os eventos de navegação/caminho aparecerão aqui após a migration aplicada e novos acessos dos usuários.');
+    return;
+  }
+
+  const rows = logs.map(l => {
+    const user = AUTH.getUserById(l.user_id);
+    const userTxt = user ? `${esc(user.name)} <span style="color:rgba(255,255,255,.35)">(${esc(user.role||'')})</span>` : (l.user_email ? esc(l.user_email) : (l.user_id ? esc(String(l.user_id).slice(0,8)+'…') : '—'));
+    const label = ACTIVITY_LABELS[l.action] || l.action || 'Evento';
+    const dt = new Date(l.created_at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    const detailsObj = l.details && typeof l.details === 'object' ? l.details : null;
+    const pathTxt = esc(l.path || detailsObj?.pathName || detailsObj?.to || l.page || '—');
+    const fromTo = (detailsObj?.from || detailsObj?.to) ? `<div style="font-size:.68rem;color:rgba(255,255,255,.35);margin-top:2px">${esc(detailsObj.from || '')} → ${esc(detailsObj.to || '')}</div>` : '';
+    const details = l.details ? JSON.stringify(l.details).slice(0,120) : '';
+    return `<tr>
+      <td style="font-size:.75rem;color:rgba(255,255,255,.45);white-space:nowrap">${dt}</td>
+      <td style="font-size:.8rem;color:rgba(255,255,255,.78)">${userTxt}</td>
+      <td><span style="font-size:.74rem;background:rgba(139,92,246,.14);color:#c4b5fd;padding:2px 8px;border-radius:4px;white-space:nowrap">${esc(label)}</span></td>
+      <td style="font-size:.78rem;color:rgba(255,255,255,.6);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${pathTxt}">${pathTxt}${fromTo}</td>
+      <td style="font-size:.72rem;color:rgba(255,255,255,.32);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(details)}">${esc(details)}</td>
+    </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `<table class="data-table" style="font-size:.8rem">
+    <thead><tr>
+      <th>Data/Hora</th><th>Usuário</th><th>Ação</th><th>Página/Caminho</th><th>Detalhes</th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function exportUserActivityAudit() {
+  const data = _lastActivityLogs || [];
+  if (!data.length) { showToast('Nenhum evento carregado para exportar.'); return; }
+  const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), count: data.length, events: data }, null, 2)], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `user-activity-${new Date().toISOString().slice(0,10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(a.href);
 }
 
 /* ─── Modal de confirmação ─── */
@@ -1956,7 +2116,11 @@ function exportLeadsCsv() {
 
 /* ─── Navegação ─── */
 function showPage(page, navEl) {
+  const _prevPage = (typeof currentPage !== 'undefined' ? currentPage : '');
   currentPage = page;
+  if (_prevPage !== page && typeof AUTH !== 'undefined' && AUTH.trackRouteChange) {
+    AUTH.trackRouteChange('admin:' + _prevPage, 'admin:' + page, { area: 'admin' }).catch(() => {});
+  }
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.sidebar-nav-item').forEach(n=>n.classList.remove('active'));
   const map = {
@@ -1975,7 +2139,7 @@ function showPage(page, navEl) {
   document.getElementById('tbSub').textContent   = sub;
   navEl?.classList.add('active');
 
-  const loaders = { dashboard:loadDashboard, usuarios:loadUsuarios, suporte:loadSuporte, leads:loadLeads, biblioteca:loadBiblioteca, acesso:loadAcesso, configuracoes:loadConfiguracoes, auditoria:loadAuditoria };
+  const loaders = { dashboard:loadDashboard, usuarios:loadUsuarios, suporte:loadSuporte, leads:loadLeads, biblioteca:loadBiblioteca, acesso:loadAcesso, configuracoes:loadConfiguracoes, auditoria:() => { if (typeof _auditView !== 'undefined' && _auditView === 'activity') { populateActivityUserFilter(); loadUserActivityAudit(); } else { loadAuditoria(); } } };
   loaders[page]?.();
   updateBadges();
 }
@@ -2142,6 +2306,11 @@ AUTH.init().then(() => {
   }
 
   document.getElementById('authLoading').remove();
+
+  if (typeof AUTH.startActivityTracking === 'function') {
+    AUTH.startActivityTracking();
+    AUTH.trackPageView({ page: 'admin:dashboard', path: location.pathname, section: 'dashboard', trigger: 'init' }, true).catch(() => {});
+  }
 
   if (AUTH.isOfflineMode()) {
     const banner = document.createElement('div');

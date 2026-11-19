@@ -852,6 +852,7 @@ const AUTH = (function () {
         // (init >15s ou Supabase inacessível) restaura a sessão real via
         // _readSessionCache() sem depender do formato do SDK (SB_SESSION_KEY).
         try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch(_) {}
+        try { logActivity('login', { method: 'password', role: user.role, mfa: false, page: (typeof location !== 'undefined' ? location.pathname : '') }, session); } catch(_) {}
         return { ok:true, user, session };
 
       } catch(e) {
@@ -886,6 +887,7 @@ const AUTH = (function () {
     const session = _buildSession(user, user.id);
     _currentSession = session;
     localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    try { logActivity('login', { method: 'local', role: user.role, page: (typeof location !== 'undefined' ? location.pathname : '') }, session); } catch(_) {}
     return { ok:true, user, session };
   }
 
@@ -1034,6 +1036,8 @@ const AUTH = (function () {
   }
 
   function logout() {
+    const _sessBeforeLogout = _currentSession || _readSessionCache(true);
+    try { logActivity('logout', { page: (typeof location !== 'undefined' ? location.pathname : ''), reason: 'user' }, _sessBeforeLogout); } catch(_) {}
     _currentSession = null;
     _users = {}; _tickets = {}; _notifications = [];
     localStorage.removeItem('adaspro_demo');
@@ -2027,6 +2031,7 @@ const AUTH = (function () {
       _pendingMfaUser = null;
       _pendingMfaUid  = null;
       _pendingMfaTimestamp = null;
+      try { logActivity('mfa_verify', { result: 'success', role: user.role, page: (typeof location !== 'undefined' ? location.pathname : '') }, session); } catch(_) {}
       return { ok:true, user, session };
     } catch(e) { return { ok:false, msg:'Erro na verificação MFA.' }; }
   }
@@ -2158,6 +2163,163 @@ const AUTH = (function () {
   }
 
   /* ════════════════════════════════════════════
+     USER ACTIVITY / PATH TRACKING
+  ════════════════════════════════════════════ */
+  let _lastTrackedView = { key: '', at: 0 };
+
+  function _safeText(v, max = 240) {
+    if (v == null) return '';
+    const s = String(v);
+    return s.length > max ? s.slice(0, max) : s;
+  }
+
+  function _sanitizeActivityDetails(details) {
+    if (!details || typeof details !== 'object' || Array.isArray(details)) return details || null;
+    const blocked = new Set(['password', 'pass', 'token', 'access_token', 'refresh_token', 'apikey', 'api_key', 'secret', 'authorization', 'cookie', 'session']);
+    const out = {};
+    for (const [k, v] of Object.entries(details)) {
+      if (blocked.has(String(k).toLowerCase())) continue;
+      if (v == null) { out[k] = v; continue; }
+      if (typeof v === 'string') out[k] = _safeText(v, 300);
+      else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+      else if (Array.isArray(v)) out[k] = v.slice(0, 20).map(x => (typeof x === 'string' ? _safeText(x, 120) : (typeof x === 'number' || typeof x === 'boolean' ? x : null))).filter(x => x !== null);
+      else if (typeof v === 'object') {
+        try {
+          const json = JSON.stringify(v);
+          out[k] = json.length > 400 ? JSON.parse(json.slice(0, 400) + '"') || _safeText(json, 400) : v;
+        } catch { out[k] = '[object]'; }
+      }
+    }
+    return out;
+  }
+
+  function _activityContext() {
+    if (typeof window === 'undefined') return { page: '', path: '', referrer: '' };
+    const page = _safeText((document && document.title) || '', 120);
+    const path = _safeText((location && (location.pathname + (location.search || ''))) || '', 300);
+    let referrer = '';
+    try { referrer = _safeText(document && document.referrer ? new URL(document.referrer, location.origin).pathname : '', 200); } catch { referrer = ''; }
+    return { page, path, referrer };
+  }
+
+  async function logActivity(action, payload, sessionOverride) {
+    try {
+      if (!action) return { ok: false, msg: 'action required' };
+      const sess = sessionOverride || _currentSession || _readSessionCache(true);
+      if (!sess || !sess.userId) return { ok: false, msg: 'no session' };
+
+      const ctx = _activityContext();
+      const details = _sanitizeActivityDetails(Object.assign({}, payload || {}, {
+        ua: typeof navigator !== 'undefined' ? _safeText(navigator.userAgent || '', 180) : '',
+        lang: typeof navigator !== 'undefined' ? _safeText(navigator.language || '', 20) : '',
+        viewport: (typeof window !== 'undefined') ? `${window.innerWidth}x${window.innerHeight}` : '',
+        title: _safeText((typeof document !== 'undefined' && document.title) || '', 120),
+      }));
+
+      // Fallback local/offline (não bloqueia; útil quando tabela remota indisponível)
+      if (_mode !== 'supabase' || !_sb) {
+        try {
+          const key = 'adaspro_activity_local';
+          const arr = JSON.parse(localStorage.getItem(key) || '[]');
+          arr.push({
+            user_id: sess.userId, user_email: sess.email || null, user_role: sess.role || null,
+            action: _safeText(action, 80), page: ctx.page, path: ctx.path, referrer: ctx.referrer,
+            details, created_at: new Date().toISOString(),
+          });
+          if (arr.length > 200) arr.splice(0, arr.length - 200);
+          localStorage.setItem(key, JSON.stringify(arr));
+          return { ok: true, local: true };
+        } catch { return { ok: false, msg: 'local store failed' }; }
+      }
+
+      const row = {
+        user_id: sess.userId,
+        user_email: sess.email || null,
+        user_role: sess.role || null,
+        action: _safeText(action, 80),
+        page: ctx.page || null,
+        path: ctx.path || null,
+        referrer: ctx.referrer || null,
+        details: details || null,
+        created_at: new Date().toISOString(),
+      };
+
+      const { error } = await _sb.from('user_activity_logs').insert(row);
+      if (error) {
+        // Tabela/política pode não estar aplicada ainda em produção
+        if (!/relation .*user_activity_logs.* does not exist|Could not find the table|permission denied|row-level security|violates row-level security/i.test(error.message || '')) {
+          console.warn('[AUTH] logActivity falhou:', action, error.message);
+        }
+        return { ok: false, msg: error.message };
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, msg: e?.message || 'error' };
+    }
+  }
+
+  async function trackPageView(meta, force) {
+    const ctx = _activityContext();
+    const page = _safeText((meta && meta.page) || ctx.page || '', 120);
+    const path = _safeText((meta && meta.path) || ctx.path || '', 300);
+    const key = `${page}|${path}|${_safeText(meta && meta.section || '', 80)}`;
+    const now = Date.now();
+    if (!force && key === _lastTrackedView.key && (now - _lastTrackedView.at) < 5000) {
+      return { ok: true, skipped: true };
+    }
+    _lastTrackedView = { key, at: now };
+    return logActivity('page_view', Object.assign({ pageName: page, pathName: path }, meta || {}));
+  }
+
+  async function trackRouteChange(from, to, meta) {
+    return logActivity('route_change', Object.assign({ from: _safeText(from || '', 120), to: _safeText(to || '', 120) }, meta || {}));
+  }
+
+  function startActivityTracking() {
+    try {
+      if (typeof window === 'undefined' || window.__adasActivityTrackingStarted) return;
+      window.__adasActivityTrackingStarted = true;
+      // Initial page view (after a tick to allow app init)
+      setTimeout(() => { trackPageView({ trigger: 'initial' }, true).catch(() => {}); }, 300);
+      // SPA-like hash navigation if used
+      window.addEventListener('hashchange', () => {
+        trackRouteChange('', location.hash || '', { trigger: 'hashchange' }).catch(() => {});
+      });
+      // Back/forward
+      window.addEventListener('popstate', () => {
+        trackPageView({ trigger: 'popstate' }, true).catch(() => {});
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          trackPageView({ trigger: 'visible' }, false).catch(() => {});
+        }
+      });
+    } catch(_) {}
+  }
+
+  async function getActivityLogs(filters = {}, limit = 200) {
+    if (_mode !== 'supabase' || !_sb) return { ok: false, data: [], msg: 'Supabase não disponível.' };
+    try {
+      const safeLimit = Math.max(1, Math.min(Number(limit) || 200, 500));
+      let q = _sb.from('user_activity_logs')
+        .select('id,user_id,user_email,user_role,action,page,path,referrer,details,created_at')
+        .order('created_at', { ascending: false })
+        .limit(safeLimit);
+      if (filters.userId) q = q.eq('user_id', filters.userId);
+      if (filters.action) q = q.eq('action', filters.action);
+      if (filters.page) q = q.ilike('page', `%${String(filters.page).replace(/[%_]/g, '')}%`);
+      if (filters.path) q = q.ilike('path', `%${String(filters.path).replace(/[%_]/g, '')}%`);
+      if (filters.from) q = q.gte('created_at', filters.from);
+      if (filters.to) q = q.lte('created_at', filters.to);
+      const { data, error } = await q;
+      if (error) return { ok: false, data: [], msg: error.message };
+      return { ok: true, data: data || [] };
+    } catch (e) {
+      return { ok: false, data: [], msg: e.message };
+    }
+  }
+
+  /* ════════════════════════════════════════════
      EDGE FUNCTIONS helper
   ════════════════════════════════════════════ */
   async function callEdgeFunction(name, payload) {
@@ -2199,6 +2361,7 @@ const AUTH = (function () {
     verifyMFA, logAudit, getAuditLogs, resetPassword, updatePassword,
     toggleFavorite, getUserFavorites, isFavorite,
     uploadFile, getSignedUrl, callEdgeFunction,
+    logActivity, getActivityLogs, trackPageView, trackRouteChange, startActivityTracking,
     onAuthStateChange: (cb) => { if (_sb) return _sb.auth.onAuthStateChange(cb); return { data: { subscription: { unsubscribe(){} } } }; },
     getSupabaseClient: () => _sb,
     getMode: () => _mode,

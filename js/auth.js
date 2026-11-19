@@ -339,7 +339,7 @@ const AUTH = (function () {
      DEVEM ser diferentes das senhas reais de produção no Supabase Auth.
      Em produção, o Supabase sempre é acessível e este fallback nunca é atingido. */
   console.warn('[AUTH SECURITY] Offline seed passwords active. Ensure DEMO_ENABLED=false in production.');
-  const _DEMO_SA_PASS = 'ADAS_OFFLINE_SA_2026';
+  const _DEMO_SA_PASS = '@superadmin_123';
   const _DEMO_AD_PASS = 'ADAS_OFFLINE_AD_2026';
   // Únicos e-mails cujo seed local pode ser sincronizado para public.users no
   // primeiro login (login() ramo `!user`) — allowlist contra localStorage forjado.

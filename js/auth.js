@@ -695,6 +695,45 @@ const AUTH = (function () {
 
         let user = await _sbLoadUser(data.user.id);
 
+        // Recuperação controlada: após autenticação bem-sucedida no Supabase Auth
+        // para o superadmin seed conhecido, garante perfil canônico (ativo/superadmin)
+        // em memória e tenta persistir. Isso evita lockout por public.users ausente,
+        // bloqueado, pendente ou inconsistente (sem criar bypass de senha).
+        if (emailClean === 'superadmin@adaspro.com.br') {
+          _loadFromLocalStorage();
+          await _seedDefaultUsersLocal();
+          const seedSa = _users['superadmin'] || Object.values(_users).find(u => (u.email || '').toLowerCase() === emailClean);
+          const canonicalSuperadmin = {
+            ...(user || {}),
+            ...(seedSa || {}),
+            id: data.user.id,
+            name: seedSa?.name || user?.name || 'AutoTech Service',
+            email: emailClean,
+            role: 'superadmin',
+            status: 'active',
+            permissions: CATEGORIES.map(c => c.id),
+            plan: seedSa?.plan || user?.plan || 'premium',
+            accessType: seedSa?.accessType || user?.accessType || 'full',
+            accessExpires: null,
+            boughtModules: Array.isArray(seedSa?.boughtModules) ? seedSa.boughtModules : (Array.isArray(user?.boughtModules) ? user.boughtModules : []),
+            createdAt: user?.createdAt || seedSa?.createdAt || Date.now(),
+            approvedAt: user?.approvedAt || seedSa?.approvedAt || Date.now(),
+            approvedBy: user?.approvedBy || seedSa?.approvedBy || 'system',
+          };
+          delete canonicalSuperadmin.passwordHash;
+          const needsRecoverySync = !user || user.status !== 'active' || user.role !== 'superadmin';
+          if (needsRecoverySync) {
+            const { error: upsertErr } = await _sb.from('users').upsert(canonicalSuperadmin);
+            if (upsertErr) {
+              console.warn('[AUTH] superadmin recovery upsert bloqueado (RLS?):', upsertErr.message);
+            } else {
+              console.info('[AUTH] superadmin profile recovered/synced in public.users');
+            }
+          }
+          _users[data.user.id] = canonicalSuperadmin;
+          user = canonicalSuperadmin;
+        }
+
         // Supabase Auth aceitou mas public.users não tem registro —
         // tenta criar automaticamente.
         if (!user) {

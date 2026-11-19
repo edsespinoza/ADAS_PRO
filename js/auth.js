@@ -685,7 +685,7 @@ const AUTH = (function () {
             /invalid.*login|invalid.*credential|email.*not.*confirm/i.test(msg));
           _loadFromLocalStorage();
           await _seedDefaultUsersLocal();
-          _hitRateLimit(emailClean, rate);
+          if (isCredentialError) _hitRateLimit(emailClean, rate);
           return { ok:false, msg: isCredentialError
             ? 'E-mail ou senha incorretos.'
             : 'Sistema de autenticação temporariamente indisponível. Tente novamente em instantes.' };
@@ -809,11 +809,11 @@ const AUTH = (function () {
 
       } catch(e) {
         console.warn('[AUTH] login error:', e.message);
-        _hitRateLimit(emailClean, rate);
         // Exceção lançada = o fetch nem completou (rede/DNS/CORS) ou o SDK
         // quebrou. Nunca é erro de credencial — não dizer "senha incorreta".
         const isNet = e instanceof TypeError ||
           /fetch|network|load failed|err_name_not_resolved|timed? ?out/i.test(e.message || '');
+        if (!isNet) _hitRateLimit(emailClean, rate);
         return { ok:false, msg: isNet
           ? 'Não foi possível conectar ao servidor. Verifique sua conexão com a internet.'
           : 'Erro ao conectar. Tente novamente.' };
@@ -1137,8 +1137,14 @@ const AUTH = (function () {
     if (_mode === 'supabase' && _sb && !_demo) {
       const r = await callEdgeFunction('approve-user', { action:'update', targetId:id, updates:{ permissions:perms } });
       if (!r.ok) {
-        // Fallback só p/ indisponibilidade da edge function (ex.: CORS em localhost/preview);
-        // RLS e o gate de MFA em _sbDirectUpdate ainda se aplicam.
+        // Fallback apenas para falhas prováveis de transporte/infra da edge function.
+        // Erros de negócio/validação/autorização devem ser propagados (não mascarar).
+        const msg = String(r.msg || '').toLowerCase();
+        const likelyTransport = /failed to (send|fetch)|network|load failed|cors|fetch failed|timeout|timed?\s*out|edge function|functionsfetcherror|502|503|504/.test(msg);
+        if (!likelyTransport) {
+          console.error('[AUTH] updateUserPermissions Edge Function falhou:', r.msg);
+          return false;
+        }
         const ok = await _sbDirectUpdate('users', id, { permissions:perms });
         if (!ok) return false;
       }
@@ -1176,6 +1182,12 @@ const AUTH = (function () {
     if (_mode === 'supabase' && _sb && !_demo) {
       const r = await callEdgeFunction('approve-user', { action:'update', targetId:userId, updates:{ accessExpires: val } });
       if (!r.ok) {
+        const msg = String(r.msg || '').toLowerCase();
+        const likelyTransport = /failed to (send|fetch)|network|load failed|cors|fetch failed|timeout|timed?\s*out|edge function|functionsfetcherror|502|503|504/.test(msg);
+        if (!likelyTransport) {
+          console.error('[AUTH] setAccessExpiry Edge Function falhou:', r.msg);
+          return false;
+        }
         const ok = await _sbDirectUpdate('users', userId, { accessExpires: val });
         if (!ok) return false;
       }
@@ -1926,6 +1938,7 @@ const AUTH = (function () {
 
       const session = _buildSession(user, sbUid || user.id, sbSession?.access_token, sbSession?.expires_at ? sbSession.expires_at * 1000 : null);
       _currentSession = session;
+      try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch(_) {}
       _pendingMfaUser = null;
       _pendingMfaUid  = null;
       _pendingMfaTimestamp = null;

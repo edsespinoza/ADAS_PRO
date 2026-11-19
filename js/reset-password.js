@@ -45,6 +45,8 @@ async function doUpdatePassword(e) {
   const confirm = document.getElementById('confirmPassword').value;
   if (newPass !== confirm) { showAlert('error', 'As senhas não coincidem.'); return; }
   if (newPass.length < 8)  { showAlert('error', 'A senha deve ter no mínimo 8 caracteres.'); return; }
+  if (!/[A-Z]/.test(newPass)) { showAlert('error', 'A senha deve conter ao menos uma letra maiúscula.'); return; }
+  if (!/[0-9]/.test(newPass)) { showAlert('error', 'A senha deve conter ao menos um número.'); return; }
 
   const btn = document.getElementById('btnUpdate');
   btn.textContent = 'Salvando...'; btn.disabled = true;

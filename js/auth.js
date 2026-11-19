@@ -339,6 +339,9 @@ const AUTH = (function () {
   console.warn('[AUTH SECURITY] Offline seed passwords active. Ensure DEMO_ENABLED=false in production.');
   const _DEMO_SA_PASS = 'ADAS_OFFLINE_SA_2026';
   const _DEMO_AD_PASS = 'ADAS_OFFLINE_AD_2026';
+  // Únicos e-mails cujo seed local pode ser sincronizado para public.users no
+  // primeiro login (login() ramo `!user`) — allowlist contra localStorage forjado.
+  const _SEED_STAFF_EMAILS = ['superadmin@adaspro.com.br', 'admin@adaspro.com.br'];
 
   async function _seedDefaultUsersLocal() {
     const _SA_EMAIL = 'superadmin@adaspro.com.br';
@@ -697,10 +700,17 @@ const AUTH = (function () {
           await _seedDefaultUsersLocal();
 
           // 1) Tenta sync de seed local (admin/superadmin/gestor)
+          // SECURITY: só os E-MAILS hardcoded do seed staff são aceitos. O
+          // espalhamento {...seedUser} vinha de QUALQUER linha do localStorage
+          // (mesma origem, sem autenticação) — plantar {email:'meu@…',
+          // role:'superadmin', status:'active'} e logar numa conta recém-criada
+          // sem linha em public.users concedia sessão privilegiada em memória.
+          // O ramo pending logo abaixo já tinha esse piso; o de seed, não.
           const seedUser = Object.values(_users).find(u => u.email.toLowerCase() === emailClean);
           let syncUser = null;
 
-          if (seedUser && ['superadmin','admin','gestor'].includes(seedUser.role)) {
+          if (seedUser && ['superadmin','admin','gestor'].includes(seedUser.role)
+              && _SEED_STAFF_EMAILS.includes(emailClean)) {
             syncUser = { ...seedUser, id: data.user.id };
           }
 
@@ -978,6 +988,13 @@ const AUTH = (function () {
     // Defesa em profundidade: role privilegiada com MFA pendente (aal1) nunca
     // opera o painel — redireciona para mfa-verify.html assim que confirmado.
     if (['admin','gestor','superadmin'].includes(s.role)) {
+      // (a) Checagem SÍNCRONA: o fator TOTP pode ter sido enrolado DURANTE a
+      // sessão (nextLevel vira aal2) ou o pendente veio do fluxo de login.
+      // Sem isto, a checagem (b) assíncrona dispara o redirect mas JÁ devolve
+      // a sessão — a página inteira roda com aal1 até o redirect acontecer.
+      let _pending = !!_pendingMfaUid;
+      try { _pending = _pending || !!sessionStorage.getItem('adaspro_mfa_uid'); } catch(_) {}
+      if (_pending) { window.location.href = 'mfa-verify.html'; return null; }
       try {
         const _aal = _sb?.auth?.mfa?.getAuthenticatorAssuranceLevel;
         if (_aal) _aal().then(({ data: d } = {}) => {
@@ -1747,6 +1764,10 @@ const AUTH = (function () {
   function canViewContent(userId, contentId) { const l=getUserAccessLevel(userId); if(l>=4)return true; const u=getUserById(userId); const item=getContent().find(c=>c.id===contentId); if(!item)return false; const pol=_modulePolicy(item.cat); if(!pol.enabled)return false; if(l<pol.minLevel)return false; if(u&&u.permissions&&u.permissions.includes(item.cat))return true; return l>=(item.accessLevel||1); }
   function canDownloadContent(userId, contentId) { const l=getUserAccessLevel(userId); if(l>=4)return true; const item=getContent().find(c=>c.id===contentId); if(!item)return false; const pol=_modulePolicy(item.cat); if(!pol.enabled)return false; if(l<pol.minLevel)return false; return l>=(item.downloadLevel||2); }
   function trackDownload(userId, contentId) {
+    // B11: escrita cross-user — só o DONO registra (callers passam
+    // session.userId; a guarda impede upsert da linha inteira de terceiro).
+    const _s = getSession();
+    if (!_s || _s.userId !== userId) return;
     if (!_users[userId]) return;
     if (!_users[userId].downloads) _users[userId].downloads = [];
     _users[userId].downloads.push({ contentId, at:Date.now() });
@@ -1763,6 +1784,9 @@ const AUTH = (function () {
   }
 
   function toggleFavorite(userId, contentId) {
+    // B11: idem trackDownload — sem sessão do próprio alvo, não escreve.
+    const _s = getSession();
+    if (!_s || _s.userId !== userId) return { ok:false, error:'unauthorized' };
     const favs = _ensureFavorites(userId);
     const idx  = favs.indexOf(contentId);
     if (idx >= 0) { favs.splice(idx, 1); } else { favs.push(contentId); }
@@ -1785,11 +1809,29 @@ const AUTH = (function () {
 
   /* ─── Export / Import ─── */
   function exportData() {
-    const data = { users:Object.fromEntries(Object.entries(_users)), content:getContent(), tickets:Object.fromEntries(Object.entries(_tickets)), settings:getSettings(), exported:new Date().toISOString() };
+    // B10: era API pública sem gate (qualquer página/`AUTH.exportData()` no
+    // console baixava backup de TODOS) — espelha o gate do importData, no
+    // nível admin (o botão fica no painel admin; gestor não exporta PII alheio).
+    const s = getSession();
+    if (!s || !hasRole(s.role, 'admin')) return false;
+    // Em modo Supabase o hash local é peso morto (o login usa GoTrue) e só
+    // serve para cracking offline no arquivo exportado → sai. Em modo local/
+    // offline ele é necessário para restaurar o backup → fica.
+    const keepHashes = _mode !== 'supabase';
+    const users = Object.fromEntries(Object.entries(_users).map(([id, u]) => {
+      if (!keepHashes && u && typeof u === 'object') {
+        const c = { ...u };
+        delete c.passwordHash;
+        return [id, c];
+      }
+      return [id, u];
+    }));
+    const data = { users, content:getContent(), tickets:Object.fromEntries(Object.entries(_tickets)), settings:getSettings(), exported:new Date().toISOString() };
     const blob = new Blob([JSON.stringify(data,null,2)], { type:'application/json' });
     const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), { href:url, download:'adaspro-backup.json' });
     a.click(); URL.revokeObjectURL(url);
+    return true;
   }
   const _VALID_ROLES   = new Set(['membro','gestor','admin','superadmin']);
   const _VALID_STATUSES = new Set(['active','pending','blocked']);
@@ -1970,17 +2012,27 @@ const AUTH = (function () {
 
   async function updatePassword(newPassword) {
     if (_mode !== 'supabase' || !_sb) return { ok:false, msg:'Supabase não disponível.' };
+    // B13: mesma política do register() — antes aceitava 8 chars sem
+    // maiúscula/número, então uma conta redefinida por reset ficava com senha
+    // mais fraca que a exigida no cadastro.
     if (!newPassword || newPassword.length < 8) return { ok:false, msg:'A senha deve ter no mínimo 8 caracteres.' };
+    if (!/[A-Z]/.test(newPassword))             return { ok:false, msg:'A senha deve conter ao menos uma letra maiúscula.' };
+    if (!/[0-9]/.test(newPassword))             return { ok:false, msg:'A senha deve conter ao menos um número.' };
 
-    // Registrar timestamp antes da troca para invalidar sessões emitidas antes
+    const breach = await checkBreachedPassword(newPassword);
+    if (breach.breached) return { ok:false, msg:'Esta senha aparece em vazamentos de dados conhecidos. Escolha outra senha.' };
+
+    const { error } = await _sb.auth.updateUser({ password: newPassword });
+    if (error) return { ok:false, msg:'Erro ao atualizar a senha: ' + error.message };
+
+    // B13: o timestamp só é gravado DEPOIS da troca confirmada — antes era
+    // gravado antes do updateUser, registrando no banco uma troca que podia
+    // falhar.
     const userId = _currentSession?.userId;
     if (userId && _users[userId]) {
       _users[userId].passwordChangedAt = Date.now();
       _sbUpsertUser(_users[userId]);
     }
-
-    const { error } = await _sb.auth.updateUser({ password: newPassword });
-    if (error) return { ok:false, msg:'Erro ao atualizar a senha: ' + error.message };
 
     // Invalidar sessões em outros dispositivos
     await _sb.auth.signOut({ scope: 'others' });

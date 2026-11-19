@@ -365,6 +365,39 @@
   .blt-read-btn:hover { filter:brightness(1.2);transform:translateX(2px); }
   .blt-read-btn svg { width:11px;height:11px; }
 
+  /* ── Bulletin overview & controls (enriquecido) ── */
+  .blt-stats-strip { display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:2px 0 14px; }
+  .blt-stat-card { background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:12px 14px; }
+  .blt-stat-card.warn { border-color:rgba(255,170,0,.18);background:rgba(255,170,0,.04); }
+  .blt-stat-label { font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.38);font-weight:700;margin-bottom:4px; }
+  .blt-stat-value { font-family:var(--font-h);font-size:1.15rem;font-weight:800;color:#fff;line-height:1.1; }
+  .blt-stat-value.sm { font-size:.86rem;font-weight:700;color:rgba(255,255,255,.85); }
+  .blt-stat-hint { font-size:.7rem;color:rgba(255,255,255,.3);margin-top:3px; }
+  .blt-controls { display:flex;flex-direction:column;gap:10px;margin:0 0 12px; }
+  .blt-search-wrap { width:100%;max-width:none; }
+  .blt-controls-row { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
+  .blt-control-select { min-width:170px;flex:1 1 170px;padding:8px 12px;font-size:.78rem; }
+  .blt-clear-btn { padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:rgba(255,255,255,.7);font-size:.76rem;font-weight:700;cursor:pointer; }
+  .blt-clear-btn:hover { border-color:rgba(0,180,216,.35);color:var(--tech); }
+  .blt-type-bar { flex-wrap:wrap; }
+  .blt-results-meta { font-size:.74rem;color:rgba(255,255,255,.38);margin:-2px 0 10px;min-height:18px; }
+  .blt-card-ref { font-family:'Courier New',monospace;font-size:.62rem;color:rgba(0,180,216,.72);margin-top:3px;letter-spacing:.02em; }
+  .blt-card-meta { display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px; }
+  .blt-meta-pill { font-size:.6rem;font-family:'Courier New',monospace;padding:2px 7px;border-radius:4px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.45); }
+  .blt-meta-pill.sev-critical { color:#FF6B6B;border-color:rgba(255,59,59,.28);background:rgba(255,59,59,.08); }
+  .blt-meta-pill.sev-moderate { color:#FFCC66;border-color:rgba(255,170,0,.28);background:rgba(255,170,0,.08); }
+  .blt-meta-pill.sev-info { color:rgba(0,180,216,.85);border-color:rgba(0,180,216,.22);background:rgba(0,180,216,.06); }
+  .blt-meta-pill.updated { color:#8B5CF6;border-color:rgba(139,92,246,.25);background:rgba(139,92,246,.08); }
+  .blt-card-submeta { display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:2px;font-size:.66rem;color:rgba(255,255,255,.28);font-family:'Courier New',monospace; }
+  .blt-card-foot-left { display:flex;flex-direction:column;gap:2px;min-width:0; }
+  .blt-modal-meta { display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-right:42px; }
+  .blt-modal-meta .blt-meta-pill { font-size:.62rem; }
+  .blt-card.is-unread { box-shadow:inset 0 0 0 1px rgba(255,59,59,.08); }
+  @media (max-width: 720px) {
+    .blt-stats-strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .blt-control-select { min-width:140px;flex:1 1 140px; }
+  }
+
   /* ── Bulletin modal ── */
   #bltModal { position:fixed;inset:0;background:rgba(0,0,0,.78);backdrop-filter:blur(8px);z-index:3000;display:none;align-items:center;justify-content:center;padding:20px; }
   .blt-modal-box { background:#0a1118;border:1px solid rgba(255,255,255,.1);border-radius:16px;width:100%;max-width:720px;max-height:90vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 32px 80px rgba(0,0,0,.7); }
@@ -988,18 +1021,73 @@
           Boletins Técnicos
           <span class="blt-unread-badge" id="bltUnreadBadge" style="display:none">0</span>
         </div>
-        <div class="diag-page-sub"><span class="sys-id" style="color:rgba(0,180,216,.5)">SYS:BLT</span>Atualizações e comunicados do mentor</div>
+        <div class="diag-page-sub"><span class="sys-id" style="color:rgba(0,180,216,.5)">SYS:BLT</span>Atualizações, alertas e procedimentos técnicos para sua operação</div>
+      </div>
+    </div>
+
+    <!-- Visão geral -->
+    <div class="blt-stats-strip" id="bltStatsStrip" aria-label="Resumo dos boletins">
+      <div class="blt-stat-card">
+        <div class="blt-stat-label">Publicados</div>
+        <div class="blt-stat-value" id="bltStatTotal">0</div>
+        <div class="blt-stat-hint">boletins disponíveis</div>
+      </div>
+      <div class="blt-stat-card">
+        <div class="blt-stat-label">Novos (7 dias)</div>
+        <div class="blt-stat-value" id="bltStatNew">0</div>
+        <div class="blt-stat-hint">publicados recentemente</div>
+      </div>
+      <div class="blt-stat-card warn">
+        <div class="blt-stat-label">Alertas</div>
+        <div class="blt-stat-value" id="bltStatAlerts">0</div>
+        <div class="blt-stat-hint">atenção técnica</div>
+      </div>
+      <div class="blt-stat-card">
+        <div class="blt-stat-label">Atualização</div>
+        <div class="blt-stat-value sm" id="bltStatUpdated">—</div>
+        <div class="blt-stat-hint">último conteúdo</div>
+      </div>
+    </div>
+
+    <!-- Busca e controles -->
+    <div class="blt-controls">
+      <div class="content-search blt-search-wrap">
+        <span>🔍</span>
+        <input type="text" id="bltSearchInput" placeholder="Buscar por título, número, marca, modelo, sistema, DTC, tag..." data-input="searchBulletins"/>
+      </div>
+      <div class="blt-controls-row">
+        <select class="cat-filter-select blt-control-select" id="bltSortSelect" data-change="setBltSort" aria-label="Ordenar boletins">
+          <option value="recent">Mais recentes</option>
+          <option value="oldest">Mais antigos</option>
+          <option value="updated">Atualizados recentemente</option>
+          <option value="unread">Novos primeiro</option>
+          <option value="severity">Maior severidade</option>
+          <option value="title">Título (A–Z)</option>
+        </select>
+        <select class="cat-filter-select blt-control-select" id="bltReadFilter" data-change="setBltReadFilter" aria-label="Filtrar por leitura">
+          <option value="all">Todos (leitura)</option>
+          <option value="unread">Não lidos</option>
+          <option value="read">Lidos</option>
+        </select>
+        <select class="cat-filter-select blt-control-select" id="bltSeverityFilter" data-change="setBltSeverityFilter" aria-label="Filtrar por severidade">
+          <option value="all">Todas severidades</option>
+          <option value="critical">Crítica</option>
+          <option value="moderate">Moderada</option>
+          <option value="info">Informativa</option>
+        </select>
+        <button class="blt-clear-btn" id="bltClearFiltersBtn" data-act="clearBltFilters" style="display:none">Limpar filtros</button>
       </div>
     </div>
 
     <!-- Filtros por tipo -->
-    <div class="diag-filter-bar" id="bltFilterBar">
+    <div class="diag-filter-bar blt-type-bar" id="bltFilterBar">
       <div class="diag-filter-chip blt-filter-chip active" data-blt-filter="all" data-act="filterBulletins">Todos <span class="chip-count" id="bltCountAll">0</span></div>
-      <div class="diag-filter-chip blt-filter-chip type-novidade" data-blt-filter="novidade" data-act="filterBulletins">Novidade</div>
-      <div class="diag-filter-chip blt-filter-chip type-atualizacao" data-blt-filter="atualizacao" data-act="filterBulletins">Atualização</div>
-      <div class="diag-filter-chip blt-filter-chip type-alerta" data-blt-filter="alerta" data-act="filterBulletins">Alerta Técnico</div>
-      <div class="diag-filter-chip blt-filter-chip type-procedimento" data-blt-filter="procedimento" data-act="filterBulletins">Procedimento</div>
+      <div class="diag-filter-chip blt-filter-chip type-novidade" data-blt-filter="novidade" data-act="filterBulletins">Novidade <span class="chip-count" id="bltCountNovidade">0</span></div>
+      <div class="diag-filter-chip blt-filter-chip type-atualizacao" data-blt-filter="atualizacao" data-act="filterBulletins">Atualização <span class="chip-count" id="bltCountAtualizacao">0</span></div>
+      <div class="diag-filter-chip blt-filter-chip type-alerta" data-blt-filter="alerta" data-act="filterBulletins">Alerta Técnico <span class="chip-count" id="bltCountAlerta">0</span></div>
+      <div class="diag-filter-chip blt-filter-chip type-procedimento" data-blt-filter="procedimento" data-act="filterBulletins">Procedimento <span class="chip-count" id="bltCountProcedimento">0</span></div>
     </div>
+    <div class="blt-results-meta" id="bltResultsMeta" aria-live="polite"></div>
 
     <!-- Grid de boletins -->
     <div class="blt-grid" id="bltGrid">
@@ -1026,6 +1114,7 @@
         <span class="blt-new-badge" id="bltModalNew" style="display:none">NOVO</span>
       </div>
       <div class="blt-modal-title" id="bltModalTitle"></div>
+      <div class="blt-modal-meta" id="bltModalMeta"></div>
       <button class="blt-modal-close" data-act="closeBulletin">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
@@ -1113,6 +1202,11 @@ window.__acts = {
   selectPrio:      el => selectPrio(el),
   filterTickets:   el => filterTickets(el.dataset.filter, el),
   filterBulletins: el => filterBulletins(el.dataset.bltFilter, el),
+  setBltReadFilter:() => setBltReadFilter(),
+  setBltSeverityFilter: () => setBltSeverityFilter(),
+  setBltSort:      () => setBltSort(),
+  searchBulletins: () => searchBulletins(),
+  clearBltFilters: () => clearBltFilters(),
   closeTicketViewer: () => closeTicketViewer(),
   tvCharCount:     el => { document.getElementById('tvCharCount').textContent = el.value.length + '/800'; },
   sendReply:       () => sendReply(),
@@ -1926,19 +2020,102 @@ function filterTickets(filter, el) {
   });
 }
 
-/* ─── Boletins técnicos ─── */
-function filterBulletins(type, el) {
-  document.querySelectorAll('#bltFilterBar .diag-filter-chip').forEach(c=>c.classList.remove('active'));
-  el.classList.add('active');
-  const cards = document.querySelectorAll('#bltGrid .blt-card');
-  let visible = 0;
-  cards.forEach(card => {
-    const matches = type === 'all' || card.classList.contains('type-'+type);
-    card.style.display = matches ? '' : 'none';
-    if (matches) visible++;
+/* ─── Boletins técnicos (enriquecido) ─── */
+const _bltState = { type: 'all', read: 'all', severity: 'all', sort: 'recent', q: '' };
+let _bltRenderedAll = 0;
+
+function _bltNormTxt(v) {
+  return String(v || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+function _bltSevRank(v) { return ({ critical: 3, moderate: 2, info: 1 })[v] || 0; }
+function _bltSevLabel(v) { return ({ critical: 'Crítica', moderate: 'Moderada', info: 'Informativa' })[v] || ''; }
+
+function _bltIsUnread(b, readIds, now) {
+  const recent = !!(b.createdAt && (now - b.createdAt) < 7 * 24 * 3600 * 1000);
+  const id = b.id || '';
+  const explicitlyRead = !!(id && readIds.indexOf(id) !== -1);
+  return recent && !explicitlyRead;
+}
+
+function _bltHaystack(b) {
+  const parts = [];
+  const push = (v) => { if (v == null) return; if (Array.isArray(v)) v.forEach(push); else if (typeof v === 'object') { try { parts.push(JSON.stringify(v)); } catch(_) {} } else parts.push(String(v)); };
+  push(b.bulletinNumber); push(b.reference); push(b.classification); push(b.title); push(b.summary);
+  push(b.type); push(b.severity); push(b.cat); push(b.author); push(b.version); push(b.revision);
+  push(b.tags); push(b.brands); push(b.appliedVehicles); push(b.appliedSystems); push(b.vehicleModels); push(b.systemsAffected);
+  push(b.dtcs); push(b.component); push(b.calibrationType); push(b.rootCause); push(b.content);
+  if (b.vehicleTable) b.vehicleTable.forEach(v => { push(v.model); push(v.year); push(v.engine); push(v.chassis); });
+  if (b.labor) { push(b.labor.code); push(b.labor.time); push(b.labor.note); }
+  return _bltNormTxt(parts.join(' '));
+}
+
+function _bltSyncControlsUI() {
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el && el.value !== val) el.value = val; };
+  setVal('bltSortSelect', _bltState.sort);
+  setVal('bltReadFilter', _bltState.read);
+  setVal('bltSeverityFilter', _bltState.severity);
+  const q = document.getElementById('bltSearchInput');
+  if (q && q.value !== _bltState.q) q.value = _bltState.q;
+  document.querySelectorAll('#bltFilterBar .diag-filter-chip').forEach(c => {
+    c.classList.toggle('active', (c.dataset.bltFilter || 'all') === _bltState.type);
   });
-  const cnt = document.getElementById('bltCountAll');
-  if (cnt) cnt.textContent = visible;
+  const hasFilters = _bltState.type !== 'all' || _bltState.read !== 'all' || _bltState.severity !== 'all' || _bltState.sort !== 'recent' || !!_bltState.q;
+  const clearBtn = document.getElementById('bltClearFiltersBtn');
+  if (clearBtn) clearBtn.style.display = hasFilters ? '' : 'none';
+}
+
+function filterBulletins(type, el) {
+  _bltState.type = type || (el && el.dataset && el.dataset.bltFilter) || 'all';
+  _bltSyncControlsUI();
+  renderBulletinsDynamic();
+}
+
+function setBltReadFilter() {
+  _bltState.read = document.getElementById('bltReadFilter')?.value || 'all';
+  renderBulletinsDynamic();
+}
+function setBltSeverityFilter() {
+  _bltState.severity = document.getElementById('bltSeverityFilter')?.value || 'all';
+  renderBulletinsDynamic();
+}
+function setBltSort() {
+  _bltState.sort = document.getElementById('bltSortSelect')?.value || 'recent';
+  renderBulletinsDynamic();
+}
+function searchBulletins() {
+  _bltState.q = document.getElementById('bltSearchInput')?.value || '';
+  renderBulletinsDynamic();
+}
+function clearBltFilters() {
+  _bltState.type = 'all'; _bltState.read = 'all'; _bltState.severity = 'all'; _bltState.sort = 'recent'; _bltState.q = '';
+  _bltSyncControlsUI();
+  renderBulletinsDynamic();
+}
+
+function _bltBuildModalMeta(b, isNew) {
+  if (!b) return '';
+  const chips = [];
+  const push = (txt, cls) => { if (!txt) return; chips.push(`<span class="blt-meta-pill ${cls||''}">${esc(txt)}</span>`); };
+  if (b.bulletinNumber) push(b.bulletinNumber, 'id');
+  if (b.reference) push('REF ' + b.reference, '');
+  if (b.classification) push('CLS ' + b.classification, '');
+  if (b.version) push(b.version, '');
+  if (b.revision) push('REV ' + b.revision, '');
+  const sevLabel = _bltSevLabel(b.severity);
+  if (sevLabel) push('Severidade: ' + sevLabel, 'sev-' + b.severity);
+  if (b.cat) push('Categoria: ' + b.cat, '');
+  if (b.calibrationType) push('Calibração: ' + b.calibrationType, '');
+  if (Array.isArray(b.appliedSystems) && b.appliedSystems.length) push(b.appliedSystems.length + ' sistema(s)', '');
+  if (Array.isArray(b.appliedVehicles) && b.appliedVehicles.length) push(b.appliedVehicles.length + ' veículo(s)', '');
+  if (Array.isArray(b.dtcs) && b.dtcs.length) push(b.dtcs.length + ' DTC(s)', '');
+  if (b.author) push('Autor: ' + b.author, '');
+  if (b.publishedAt || b.createdAt) push('Publicado: ' + fmtDate(b.publishedAt || b.createdAt), '');
+  if (b.updatedAt && b.publishedAt && b.updatedAt > b.publishedAt) push('Atualizado: ' + fmtDate(b.updatedAt), 'updated');
+  if (isNew) push('Novo (7 dias)', 'updated');
+  if (Array.isArray(b.tags)) b.tags.slice(0, 6).forEach(t => push('#' + t, ''));
+  return chips.join('');
 }
 
 function openBulletin(btn) {
@@ -1948,8 +2125,12 @@ function openBulletin(btn) {
   // Boletim dinâmico (publicado no painel editorial) → render completo
   if (bltId && AUTH.getBulletinById) {
     const b = AUTH.getBulletinById(bltId);
-    if (b) return _renderNewsletterBulletin(b);
+    if (b) {
+      window._currentBltId = b.id || bltId;
+      return _renderNewsletterBulletin(b);
+    }
   }
+  window._currentBltId = bltId || null;
 
   // Fallback: boletim estático (lido direto do DOM do card)
   const type = [...card.classList].find(c=>c.startsWith('type-'))?.replace('type-','') || 'novidade';
@@ -1967,14 +2148,26 @@ function openBulletin(btn) {
   tagEl.className = 'blt-type-tag';
   document.getElementById('bltModalTitle').textContent = title;
   document.getElementById('bltModalNew').style.display = isNew ? '' : 'none';
+  const metaEl = document.getElementById('bltModalMeta');
+  if (metaEl) metaEl.innerHTML = [
+    date ? `<span class="blt-meta-pill">Publicado: ${esc(date)}</span>` : '',
+    brands.length ? `<span class="blt-meta-pill">${brands.length} marca(s)/modelo(s)</span>` : '',
+    isNew ? `<span class="blt-meta-pill updated">Novo (7 dias)</span>` : ''
+  ].filter(Boolean).join('');
   document.getElementById('bltModalContent').innerHTML =
     `<p>${esc(desc)}</p><p>Este boletim técnico contém informações detalhadas e procedimentos específicos para os modelos listados. Consulte o material de calibração correspondente na Biblioteca Técnica para o procedimento completo.</p><ul><li>Verifique o material técnico atualizado na biblioteca</li><li>Aplique o procedimento na sequência indicada</li><li>Use a ferramenta de diagnóstico recomendada pelo fabricante</li></ul>`;
-  document.getElementById('bltModalDate').textContent = 'Publicado em ' + date;
+  document.getElementById('bltModalDate').textContent = date ? ('Publicado em ' + date) : '';
   document.getElementById('bltModalBrands').innerHTML = brands.map(b=>`<span class="blt-affected-brand">${esc(b)}</span>`).join('');
-  document.getElementById('bltModalAffected').style.display = '';
+  document.getElementById('bltModalAffected').style.display = brands.length ? '' : 'none';
   const markBtn = document.getElementById('bltMarkReadBtn');
-  markBtn.className = 'blt-mark-read-btn';
-  markBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Marcar como lido`;
+  let _isReadBlt = false;
+  try { _isReadBlt = !!(b && b.id && (JSON.parse(localStorage.getItem('bltRead') || '[]') || []).indexOf(b.id) !== -1); } catch(_) {}
+  if (markBtn) {
+    markBtn.className = 'blt-mark-read-btn' + (_isReadBlt ? ' read' : '');
+    markBtn.innerHTML = _isReadBlt
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Lido`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Marcar como lido`;
+  }
 
   const modal = document.getElementById('bltModal');
   modal.style.display = 'flex';
@@ -2019,7 +2212,10 @@ function _renderBulletin(b) {
   document.getElementById('bltModalHeader').className = `blt-modal-header type-${type}`;
   document.getElementById('bltModalTag').textContent = _bltTypeLabel(type);
   document.getElementById('bltModalTitle').textContent = b.title || 'Boletim técnico';
-  document.getElementById('bltModalNew').style.display = b.createdAt && (Date.now() - b.createdAt) < 7*24*3600*1000 ? '' : 'none';
+  const _isNewB = b.createdAt && (Date.now() - b.createdAt) < 7*24*3600*1000;
+  document.getElementById('bltModalNew').style.display = _isNewB ? '' : 'none';
+  const _metaEl = document.getElementById('bltModalMeta');
+  if (_metaEl) _metaEl.innerHTML = (typeof _bltBuildModalMeta === 'function') ? _bltBuildModalMeta(b, _isNewB) : '';
 
   const sev = _bltSevMeta(b.severity);
   const S = [];
@@ -2135,8 +2331,14 @@ function _renderBulletin(b) {
   document.getElementById('bltModalAffected').style.display = 'none';
   document.getElementById('bltModalDate').textContent = 'Publicado em ' + (b.publishedAt || b.createdAt ? fmtDate(b.publishedAt || b.createdAt) : '—');
   const markBtn = document.getElementById('bltMarkReadBtn');
-  markBtn.className = 'blt-mark-read-btn';
-  markBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Marcar como lido`;
+  let _isReadBlt = false;
+  try { _isReadBlt = !!(b && b.id && (JSON.parse(localStorage.getItem('bltRead') || '[]') || []).indexOf(b.id) !== -1); } catch(_) {}
+  if (markBtn) {
+    markBtn.className = 'blt-mark-read-btn' + (_isReadBlt ? ' read' : '');
+    markBtn.innerHTML = _isReadBlt
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Lido`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Marcar como lido`;
+  }
 
   const modal = document.getElementById('bltModal');
   modal.style.display = 'flex';
@@ -2149,7 +2351,10 @@ function _renderNewsletterBulletin(b) {
   document.getElementById('bltModalHeader').className = `blt-modal-header type-${type}`;
   document.getElementById('bltModalTag').textContent = _bltTypeLabel(type);
   document.getElementById('bltModalTitle').textContent = b.title || 'Boletim técnico';
-  document.getElementById('bltModalNew').style.display = b.createdAt && (Date.now() - b.createdAt) < 7*24*3600*1000 ? '' : 'none';
+  const _isNewN = b.createdAt && (Date.now() - b.createdAt) < 7*24*3600*1000;
+  document.getElementById('bltModalNew').style.display = _isNewN ? '' : 'none';
+  const _metaNl = document.getElementById('bltModalMeta');
+  if (_metaNl) _metaNl.innerHTML = (typeof _bltBuildModalMeta === 'function') ? _bltBuildModalMeta(b, _isNewN) : '';
 
   const sections = [];
 
@@ -2249,8 +2454,14 @@ function _renderNewsletterBulletin(b) {
   document.getElementById('bltModalDate').textContent = 'Publicado em ' + (b.publishedAt || b.createdAt ? fmtDate(b.publishedAt || b.createdAt) : '—');
 
   const markBtn = document.getElementById('bltMarkReadBtn');
-  markBtn.className = 'blt-mark-read-btn';
-  markBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Marcar como lido`;
+  let _isReadBlt = false;
+  try { _isReadBlt = !!(b && b.id && (JSON.parse(localStorage.getItem('bltRead') || '[]') || []).indexOf(b.id) !== -1); } catch(_) {}
+  if (markBtn) {
+    markBtn.className = 'blt-mark-read-btn' + (_isReadBlt ? ' read' : '');
+    markBtn.innerHTML = _isReadBlt
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Lido`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Marcar como lido`;
+  }
 
   const modal = document.getElementById('bltModal');
   modal.style.display = 'flex';
@@ -2353,8 +2564,21 @@ function closeBulletin() {
 
 function markBulletinRead() {
   const btn = document.getElementById('bltMarkReadBtn');
-  btn.className = 'blt-mark-read-btn read';
-  btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Lido`;
+  const id = window._currentBltId || null;
+  if (id) {
+    try {
+      const readIds = JSON.parse(localStorage.getItem('bltRead') || '[]') || [];
+      if (readIds.indexOf(id) === -1) {
+        readIds.push(id);
+        localStorage.setItem('bltRead', JSON.stringify(readIds));
+      }
+    } catch (_) {}
+  }
+  if (btn) {
+    btn.className = 'blt-mark-read-btn read';
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Lido`;
+  }
+  if (typeof renderBulletinsDynamic === 'function') renderBulletinsDynamic();
 }
 
 document.getElementById('bltModal')?.addEventListener('click', function(e) {
@@ -2365,10 +2589,46 @@ document.getElementById('bltModal')?.addEventListener('click', function(e) {
 function renderBulletinsDynamic() {
   const grid = document.getElementById('bltGrid');
   if (!grid) return;
-  const published = (AUTH.getBulletins ? AUTH.getBulletins({ status:'published' }) : []);
+
+  const published = (typeof AUTH !== 'undefined' && AUTH && AUTH.getBulletins ? AUTH.getBulletins({ status: 'published' }) : []) || [];
+  const NOW = Date.now();
+  let readIds = [];
+  try { readIds = JSON.parse(localStorage.getItem('bltRead') || '[]') || []; } catch (_) { readIds = []; }
+
+  const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const sevRank = (v) => ({ critical: 3, moderate: 2, info: 1 })[v] || 0;
+  const sevLabel = (v) => ({ critical: 'Crítica', moderate: 'Moderada', info: 'Informativa' })[v] || '';
+  const isRecent = (b) => !!(b && b.createdAt && (NOW - b.createdAt) < 7 * 24 * 3600 * 1000);
+  const isUpdatedRecently = (b) => !!(b && b.updatedAt && b.publishedAt && b.updatedAt - b.publishedAt > 24 * 3600 * 1000);
+  const isUnread = (b) => !!(isRecent(b) && b.id && readIds.indexOf(b.id) === -1);
+
+  const state = (typeof _bltState !== 'undefined' && _bltState) ? _bltState : { type: 'all', read: 'all', severity: 'all', sort: 'recent', q: '' };
+  const q = norm((state.q || '').trim());
+
+  const hay = (b) => {
+    const parts = [];
+    const push = (v) => {
+      if (v == null) return;
+      if (Array.isArray(v)) { v.forEach(push); return; }
+      if (typeof v === 'object') {
+        if (v && (v.model || v.year || v.engine || v.chassis)) { push(v.model); push(v.year); push(v.engine); push(v.chassis); return; }
+        if (v && (v.param || v.value || v.note)) { push(v.param); push(v.value); push(v.note); return; }
+        if (v && (v.symptom || v.cause || v.action)) { push(v.symptom); push(v.cause); push(v.action); return; }
+        try { parts.push(JSON.stringify(v)); } catch (_) {}
+        return;
+      }
+      parts.push(String(v));
+    };
+    push(b.bulletinNumber); push(b.reference); push(b.classification); push(b.title); push(b.summary);
+    push(b.type); push(b.severity); push(b.cat); push(b.author); push(b.version); push(b.revision);
+    push(b.tags); push(b.brands); push(b.vehicleModels || b.brands); push(b.appliedVehicles); push(b.appliedSystems); push(b.systemsAffected);
+    push(b.dtcs); push(b.component); push(b.calibrationType); push(b.rootCause); push(_stripHtml(b.content || ''));
+    if (Array.isArray(b.vehicleTable)) b.vehicleTable.forEach(push);
+    if (b.labor) { push(b.labor.code); push(b.labor.time); push(b.labor.note); }
+    return norm(parts.join(' '));
+  };
+
   if (!published.length) {
-    // Estado vazio explícito — nunca exibir conteúdo de demonstração como se
-    // fosse real (os 4 cards fictícios hardcoded foram removidos).
     grid.innerHTML = `<div class="empty-state">
         <div class="empty-state-icon">📋</div>
         <div class="empty-state-title">Nenhum boletim publicado ainda</div>
@@ -2377,69 +2637,166 @@ function renderBulletinsDynamic() {
     const cnt0 = document.getElementById('bltCountAll');
     if (cnt0) cnt0.textContent = '0';
     const badge0 = document.getElementById('bltUnreadBadge');
-    if (badge0) badge0.style.display = 'none';
+    if (badge0) { badge0.textContent = '0'; badge0.style.display = 'none'; }
+    ['bltCountNovidade','bltCountAtualizacao','bltCountAlerta','bltCountProcedimento'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '0'; });
+    const stTotal = document.getElementById('bltStatTotal'); if (stTotal) stTotal.textContent = '0';
+    const stNew = document.getElementById('bltStatNew'); if (stNew) stNew.textContent = '0';
+    const stAlerts = document.getElementById('bltStatAlerts'); if (stAlerts) stAlerts.textContent = '0';
+    const stUpd = document.getElementById('bltStatUpdated'); if (stUpd) stUpd.textContent = '—';
+    const metaEl = document.getElementById('bltResultsMeta'); if (metaEl) metaEl.textContent = '';
     return;
   }
 
-  const typeMeta = {
-    novidade:     { label:'Novidade',       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>' },
-    atualizacao:  { label:'Atualização',    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>' },
-    alerta:       { label:'Alerta Técnico', icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' },
-    procedimento: { label:'Procedimento',   icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>' },
-  };
-  const readIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>';
-  const NOW = Date.now();
+  let filtered = published.filter(b => {
+    if (state.type && state.type !== 'all' && (b.type || 'novidade') !== state.type) return false;
+    if (state.severity && state.severity !== 'all' && (b.severity || 'info') !== state.severity) return false;
+    if (state.read === 'unread' && !isUnread(b)) return false;
+    if (state.read === 'read' && isUnread(b)) return false;
+    if (q && hay(b).indexOf(q) === -1) return false;
+    return true;
+  });
 
-  grid.innerHTML = published.map(b => {
-    const meta = typeMeta[b.type] || typeMeta.novidade;
-    const desc = b.summary || _stripHtml(b.content) || '';
-    const isNew = b.createdAt && (NOW - b.createdAt) < 7*24*3600*1000;
-    const brands = (b.brands || []).map(x=>`<span class="blt-brand-chip">${esc(x)}</span>`).join('');
-    const infoChips = [];
-    if (b.severity && b.severity !== 'info') {
-      const sev = { moderate:['Severidade moderada','#FFAA00'], critical:['CRÍTICO','#FF3B3B'] }[b.severity];
-      if (sev) infoChips.push(`<span class="blt-info-chip" style="color:${sev[1]};border-color:${sev[1]}55;background:${sev[1]}11">${sev[0]}</span>`);
+  const sortMode = state.sort || 'recent';
+  filtered.sort((a, b) => {
+    if (sortMode === 'oldest') return (a.publishedAt || a.createdAt || 0) - (b.publishedAt || b.createdAt || 0);
+    if (sortMode === 'updated') return (b.updatedAt || b.publishedAt || b.createdAt || 0) - (a.updatedAt || a.publishedAt || a.createdAt || 0);
+    if (sortMode === 'unread') {
+      const du = (isUnread(b) ? 1 : 0) - (isUnread(a) ? 1 : 0);
+      if (du !== 0) return du;
+      return (b.updatedAt || b.publishedAt || b.createdAt || 0) - (a.updatedAt || a.publishedAt || a.createdAt || 0);
     }
-    if (b.calibrationType) infoChips.push(`<span class="blt-info-chip" style="color:#06A77D;border-color:rgba(6,167,125,.3)">${esc(b.calibrationType)}</span>`);
-    if (b.dtcs && b.dtcs.length) infoChips.push(`<span class="blt-info-chip">DTC ${esc(b.dtcs[0])}${b.dtcs.length>1?' +'+ (b.dtcs.length-1):''}</span>`);
-    if (b.steps && b.steps.length) infoChips.push(`<span class="blt-info-chip">${b.steps.length} passos</span>`);
-    return `
-      <div class="blt-card type-${b.type || 'novidade'}" data-blt-id="${esc(b.id||'')}">
+    if (sortMode === 'severity') {
+      const ds = sevRank(b.severity) - sevRank(a.severity);
+      if (ds !== 0) return ds;
+      return (b.updatedAt || b.publishedAt || b.createdAt || 0) - (a.updatedAt || a.publishedAt || a.createdAt || 0);
+    }
+    if (sortMode === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
+    return (b.updatedAt || b.publishedAt || b.createdAt || 0) - (a.updatedAt || a.publishedAt || a.createdAt || 0);
+  });
+
+  const typeCounts = { all: published.length, novidade: 0, atualizacao: 0, alerta: 0, procedimento: 0 };
+  let newTotal = 0, alertTotal = 0, lastUpdated = 0;
+  published.forEach(b => {
+    const t = b.type || 'novidade';
+    if (typeCounts[t] != null) typeCounts[t]++;
+    if (isRecent(b)) newTotal++;
+    if (t === 'alerta' || sevRank(b.severity) >= 2) alertTotal++;
+    const lu = b.updatedAt || b.publishedAt || b.createdAt || 0;
+    if (lu > lastUpdated) lastUpdated = lu;
+  });
+
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="empty-state">
+        <div class="empty-state-icon">🔎</div>
+        <div class="empty-state-title">Nenhum boletim encontrado</div>
+        <div class="empty-state-sub">Ajuste a busca ou os filtros para ver mais resultados.</div>
+      </div>`;
+  } else {
+    grid.innerHTML = filtered.map(b => {
+      const typeMeta = {
+        novidade:     { icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`, label:'Novidade' },
+        atualizacao:  { icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>`, label:'Atualização' },
+        alerta:       { icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`, label:'Alerta Técnico' },
+        procedimento: { icon:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`, label:'Procedimento' },
+      };
+      const bType = b.type || 'novidade';
+      const meta = typeMeta[bType] || typeMeta.novidade;
+      const recent = isRecent(b);
+      const unread = isUnread(b);
+      const readIcon = (b.id && readIds.indexOf(b.id) !== -1) ? ' <span style="opacity:.5;font-size:.65rem">✓</span>' : '';
+      const desc = b.summary || _stripHtml(b.content || '').slice(0, 160);
+      const brandsArr = (b.vehicleModels || b.brands || b.appliedVehicles || []);
+      const brands = brandsArr.slice(0, 4).map(br => `<span class="blt-brand-chip">${esc(typeof br === 'string' ? br : (br && (br.model || br.name || br)))}</span>`).join('')
+        + (brandsArr.length > 4 ? `<span class="blt-brand-chip">+${brandsArr.length - 4}</span>` : '');
+
+      const infoChips = [];
+      if (Array.isArray(b.appliedSystems) && b.appliedSystems.length) {
+        b.appliedSystems.slice(0, 3).forEach(s => infoChips.push(`<span class="blt-info-chip">${esc(s)}</span>`));
+        if (b.appliedSystems.length > 3) infoChips.push(`<span class="blt-info-chip">+${b.appliedSystems.length - 3} sistemas</span>`);
+      }
+      if (b.severity && b.severity !== 'info') {
+        const sev = { moderate: ['Severidade moderada', '#FFAA00'], critical: ['CRÍTICO', '#FF3B3B'] }[b.severity];
+        if (sev) infoChips.push(`<span class="blt-info-chip" style="color:${sev[1]};border-color:${sev[1]}55;background:${sev[1]}11">${sev[0]}</span>`);
+      }
+      if (b.calibrationType) infoChips.push(`<span class="blt-info-chip" style="color:#06A77D;border-color:rgba(6,167,125,.3)">${esc(b.calibrationType)}</span>`);
+      if (Array.isArray(b.dtcs) && b.dtcs.length) infoChips.push(`<span class="blt-info-chip">DTC ${esc(b.dtcs[0])}${b.dtcs.length > 1 ? ' +' + (b.dtcs.length - 1) : ''}</span>`);
+      if (Array.isArray(b.steps) && b.steps.length) infoChips.push(`<span class="blt-info-chip">${b.steps.length} passos</span>`);
+      if (Array.isArray(b.tags) && b.tags.length) infoChips.push(`<span class="blt-info-chip">#${esc(b.tags[0])}${b.tags.length > 1 ? ' +' + (b.tags.length - 1) : ''}</span>`);
+
+      const metaPills = [];
+      if (b.bulletinNumber) metaPills.push(`<span class="blt-meta-pill">${esc(b.bulletinNumber)}</span>`);
+      if (b.version) metaPills.push(`<span class="blt-meta-pill">${esc(b.version)}</span>`);
+      if (b.revision) metaPills.push(`<span class="blt-meta-pill">REV ${esc(b.revision)}</span>`);
+      if (b.cat) metaPills.push(`<span class="blt-meta-pill">${esc(b.cat)}</span>`);
+      const sev = sevLabel(b.severity);
+      if (sev) metaPills.push(`<span class="blt-meta-pill sev-${esc(b.severity)}">${esc(sev)}</span>`);
+      if (isUpdatedRecently(b)) metaPills.push(`<span class="blt-meta-pill updated">Atualizado</span>`);
+      if (unread) metaPills.push(`<span class="blt-meta-pill updated">Não lido</span>`);
+
+      const pubDate = fmtDate(b.publishedAt || b.createdAt);
+      const updDate = b.updatedAt ? fmtDate(b.updatedAt) : '';
+      const dateLine = (b.updatedAt && b.publishedAt && b.updatedAt > b.publishedAt)
+        ? `Publicado ${pubDate} · Atualizado ${updDate}`
+        : `Publicado ${pubDate}`;
+      const author = b.author ? String(b.author) : '';
+
+      return `
+      <div class="blt-card type-${esc(bType)}${unread ? ' is-unread' : ''}" data-blt-id="${esc(b.id || '')}" data-blt-type="${esc(bType)}" data-read="${(b.id && readIds.indexOf(b.id) !== -1) ? '1' : '0'}">
         <div class="blt-card-stripe"></div>
         <div class="blt-card-body">
           <div class="blt-card-top">
             <div class="blt-card-icon">${meta.icon}</div>
             <div class="blt-card-header">
-              <div class="blt-card-tags"><span class="blt-type-tag">${meta.label}</span>${isNew?'<span class="blt-new-badge">NOVO</span>':''}</div>
+              <div class="blt-card-tags"><span class="blt-type-tag">${meta.label}</span>${recent ? '<span class="blt-new-badge">NOVO</span>' : ''}</div>
               <div class="blt-card-title">${esc(b.title || 'Sem título')}</div>
+              ${b.bulletinNumber || b.reference ? `<div class="blt-card-ref">${esc([b.bulletinNumber, b.reference ? ('REF ' + b.reference) : ''].filter(Boolean).join(' · '))}</div>` : ''}
             </div>
           </div>
-          <div class="blt-card-desc">${esc(desc.length > 150 ? desc.slice(0,150)+'…' : desc)}</div>
-          <div class="blt-brands">${brands || '<span style="color:rgba(255,255,255,.3);font-size:.72rem">Geral</span>'}</div>
+          ${metaPills.length ? `<div class="blt-card-meta">${metaPills.join('')}</div>` : ''}
+          <div class="blt-card-desc">${esc(desc.length > 170 ? desc.slice(0, 170) + '…' : desc)}</div>
+          <div class="blt-brands">${brands || '<span style="color:rgba(255,255,255,.3);font-size:.72rem">Aplicação geral</span>'}</div>
           ${infoChips.length ? `<div class="blt-info-row">${infoChips.join('')}</div>` : ''}
           <div class="blt-card-foot">
-            <span class="blt-card-date">${fmtDate(b.publishedAt || b.createdAt)}</span>
+            <div class="blt-card-foot-left">
+              <span class="blt-card-date">${dateLine}</span>
+              ${author ? `<span class="blt-card-submeta"><span>${esc(author)}</span></span>` : ''}
+            </div>
             <button class="blt-read-btn" data-act="openBulletin">Ler boletim ${readIcon}</button>
           </div>
         </div>
       </div>`;
-  }).join('');
+    }).join('');
+  }
 
   const cnt = document.getElementById('bltCountAll');
-  if (cnt) cnt.textContent = published.length;
+  if (cnt) cnt.textContent = String(filtered.length);
   const badge = document.getElementById('bltUnreadBadge');
-  const newCnt = published.filter(b => b.createdAt && (NOW - b.createdAt) < 7*24*3600*1000).length;
-  if (badge) { badge.textContent = newCnt; badge.style.display = newCnt > 0 ? '' : 'none'; }
+  if (badge) { badge.textContent = String(newTotal); badge.style.display = newTotal > 0 ? '' : 'none'; }
+
+  const setCount = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = String(val); };
+  setCount('bltCountNovidade', typeCounts.novidade || 0);
+  setCount('bltCountAtualizacao', typeCounts.atualizacao || 0);
+  setCount('bltCountAlerta', typeCounts.alerta || 0);
+  setCount('bltCountProcedimento', typeCounts.procedimento || 0);
+
+  setCount('bltStatTotal', published.length);
+  setCount('bltStatNew', newTotal);
+  setCount('bltStatAlerts', alertTotal);
+  const stUpd = document.getElementById('bltStatUpdated');
+  if (stUpd) stUpd.textContent = lastUpdated ? fmtDate(lastUpdated) : '—';
+
+  const metaEl = document.getElementById('bltResultsMeta');
+  if (metaEl) {
+    const hasFilters = (state.type && state.type !== 'all') || (state.read && state.read !== 'all') || (state.severity && state.severity !== 'all') || (state.sort && state.sort !== 'recent') || q;
+    metaEl.textContent = hasFilters
+      ? `Exibindo ${filtered.length} de ${published.length} boletim(ns) conforme filtros/busca.`
+      : `Exibindo ${filtered.length} boletim(ns) publicado(s).`;
+  }
+
+  if (typeof _bltSyncControlsUI === 'function') _bltSyncControlsUI();
 }
 
-/* ─── Inicializar contagem de boletins ─── */
-const _bltCards = document.querySelectorAll('#bltGrid .blt-card');
-const _bltCnt = document.getElementById('bltCountAll');
-if (_bltCnt) _bltCnt.textContent = _bltCards.length;
-const _bltNewCnt = document.querySelectorAll('#bltGrid .blt-new-badge').length;
-const _bltBadge = document.getElementById('bltUnreadBadge');
-if (_bltBadge && _bltNewCnt > 0) { _bltBadge.textContent = _bltNewCnt; _bltBadge.style.display = ''; }
-</script>
+
 <script src="js/gamification.js" integrity="sha384-YIYM7It/CLFn+056Hwfz96l9xBTfdzr5SDllil/HalI3htdMqoaFwpCh1E1lgYvu"></script>
 <script src="js/recommendations.js" integrity="sha384-slElnwtTRT+778ipkunhvHxRk1oAbcyX/wm0TKBzF/s51OgW3gOR7ewcPt70MwBr"></script>
 <script src="js/certifications.js" integrity="sha384-I/9uDiKT9raQdQjPxhLryxTnDVBrvfgYlg4IYswKfNzmPM21teHwwN9TW4G6ISfG"></script>

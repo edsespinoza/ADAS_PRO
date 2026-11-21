@@ -1,0 +1,18 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy adas-pro:3000
+
+	header {
+		# Caddy já fornece TLS; os headers de app/CSP vêm do nginx do container.
+		# Ajustes adicionais podem ser feitos aqui se necessário.
+		X-Forwarded-Proto {scheme}
+	}
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

@@ -3,7 +3,18 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: autotech-landpage
+      args:
+        SUPABASE_URL: ${SUPABASE_URL:-}
+        SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+        DEMO_ENABLED: ${DEMO_ENABLED:-false}
+        SITE_URL: ${SITE_URL:-https://adaspro.com.br}
+    container_name: adas-pro-web
     ports:
       - "3000:3000"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

@@ -37,3 +37,9 @@ scripts/security-audit-db.sh
 scripts/security-audit.js
 scripts/serve-csp.js
 SECURITY_TRENDS_2026.md
+
+# Docker/VPS env files (keep examples only)
+.env.docker
+.env.docker.local
+.env.prod
+.env.production

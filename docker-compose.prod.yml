@@ -1,0 +1,50 @@
+services:
+  adas-pro:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SUPABASE_URL: ${SUPABASE_URL:?SUPABASE_URL obrigatório no build}
+        SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?SUPABASE_ANON_KEY obrigatório no build}
+        DEMO_ENABLED: ${DEMO_ENABLED:-false}
+        SITE_URL: ${SITE_URL:-https://adaspro.com.br}
+    container_name: adas-pro-web
+    restart: unless-stopped
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - web
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: adas-pro-caddy
+    restart: unless-stopped
+    depends_on:
+      adas-pro:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: "${DOMAIN:?DOMAIN obrigatório (ex: adaspro.com.br)}"
+      ACME_EMAIL: "${ACME_EMAIL:?ACME_EMAIL obrigatório para TLS/Let's Encrypt}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - web
+
+networks:
+  web:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:

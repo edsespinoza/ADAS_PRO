@@ -68,7 +68,16 @@ export async function logout(page, config) {
       break;
     }
   }
-  await page.evaluate(() => { try { localStorage.removeItem('adaspro_session'); sessionStorage.clear(); } catch {} });
+  await page.evaluate(() => {
+    try {
+      const keys = Object.keys(localStorage);
+      for (const k of keys) {
+        if (/^adaspro_|^sb-.*-auth-token$|supabase/i.test(k)) localStorage.removeItem(k);
+      }
+      sessionStorage.clear();
+    } catch {}
+  });
+  await page.context().clearCookies().catch(() => {});
   await page.goto(`${config.baseUrl}/login.html`, { waitUntil: 'domcontentloaded', timeout: config.timeout }).catch(() => {});
 }
 

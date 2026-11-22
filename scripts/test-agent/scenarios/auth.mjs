@@ -24,7 +24,12 @@ export const authScenario = {
       expected: 'Login inválido mostra feedback e não cria sessão',
       fixHint: 'Verificar tratamento de erro em js/auth.js/login.js e mensagens de UI.',
       async run({ page, config }) {
-        await gotoAndReady(page, `${config.baseUrl}/login.html`, config.timeout);
+        // Garante estado limpo (storageState pode ter sessão pré-carregada)
+        await page.context().clearCookies();
+        await page.goto(`${config.baseUrl}/login.html`, { waitUntil: 'domcontentloaded', timeout: config.timeout });
+        await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} });
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: config.timeout });
+        await page.waitForTimeout(1200);
         await page.fill('#email, input[type="email"]', 'invalido+teste@adaspro.local');
         await page.fill('#password, input[type="password"]', 'senha-errada-123');
         await page.click('button[type="submit"], #btnLogin, .btn-login');

@@ -54,10 +54,17 @@ export const adminScenario = {
         await openAdmin(page, config);
         await nav(page, 'usuarios');
         await page.waitForTimeout(1500);
-        const btn = page.locator('[data-act="openPerm"]').first();
-        const count = await btn.count();
+        await page.waitForSelector('[data-act="openPerm"]', { timeout: 10000 }).catch(() => {});
+        const btns = page.locator('[data-act="openPerm"]');
+        const count = await btns.count();
         assertCond(count > 0, 'Nenhum botão de gerenciar acesso encontrado', { count }, 'Verificar renderização da lista de usuários e botões de permissão.');
-        await btn.click({ timeout: 5000 });
+        let btn = btns.first();
+        for (let i = 0; i < count; i++) {
+          const cand = btns.nth(i);
+          if (await cand.isVisible().catch(() => false)) { btn = cand; break; }
+        }
+        await btn.scrollIntoViewIfNeeded().catch(() => {});
+        await btn.click({ timeout: 5000, force: true });
         await page.waitForTimeout(1200);
         const modal = await hasVisible(page, '#permModal');
         assertCond(modal, 'Modal de permissões não abriu', { modal }, 'Verificar JS openPermModal/data-act binding.');
@@ -86,7 +93,18 @@ export const adminScenario = {
       async run({ page, config }) {
         await openAdmin(page, config);
         await nav(page, 'usuarios');
-        await page.locator('[data-act="openPerm"]').first().click({ timeout: 5000 });
+        await page.waitForTimeout(1500);
+        await page.waitForSelector('[data-act="openPerm"]', { timeout: 10000 }).catch(() => {});
+        const btns = page.locator('[data-act="openPerm"]');
+        const count = await btns.count();
+        assertCond(count > 0, 'Nenhum botão de gerenciar acesso encontrado', { count }, 'Verificar renderização da lista de usuários e botões de permissão.');
+        let btn = btns.first();
+        for (let i = 0; i < count; i++) {
+          const cand = btns.nth(i);
+          if (await cand.isVisible().catch(() => false)) { btn = cand; break; }
+        }
+        await btn.scrollIntoViewIfNeeded().catch(() => {});
+        await btn.click({ timeout: 5000, force: true });
         await page.waitForTimeout(1200);
         const allBtn = page.locator('[data-act="permBulk"][data-mode="all"]').first();
         const noneBtn = page.locator('[data-act="permBulk"][data-mode="none"]').first();
@@ -118,9 +136,13 @@ export const adminScenario = {
         } else {
           return { skipped: true, reason: 'Defina TEST_TARGET_USER_EMAIL para salvar permissões em usuário específico com segurança.' };
         }
-        const btn = page.locator('[data-act="openPerm"]').first();
-        assertCond(await btn.count() > 0, 'Usuário alvo não encontrado para teste de permissão', { target: config.targetUserEmail }, 'Verificar TEST_TARGET_USER_EMAIL.');
-        await btn.click({ timeout: 5000 });
+        await page.waitForSelector('[data-act="openPerm"]', { timeout: 10000 }).catch(() => {});
+        const btns = page.locator('[data-act="openPerm"]');
+        assertCond(await btns.count() > 0, 'Usuário alvo não encontrado para teste de permissão', { target: config.targetUserEmail }, 'Verificar TEST_TARGET_USER_EMAIL.');
+        let btn = btns.first();
+        for (let i = 0; i < await btns.count(); i++) { const cand = btns.nth(i); if (await cand.isVisible().catch(() => false)) { btn = cand; break; } }
+        await btn.scrollIntoViewIfNeeded().catch(() => {});
+        await btn.click({ timeout: 5000, force: true });
         await page.waitForTimeout(1000);
         const save = page.locator('[data-act="savePerms"], button:has-text("Salvar")').first();
         assertCond(await save.isVisible().catch(() => false), 'Botão salvar permissões não visível', {}, 'Verificar modal de permissões.');

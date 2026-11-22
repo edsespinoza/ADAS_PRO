@@ -562,8 +562,10 @@
 <!-- Botão mobile -->
 <!-- ─── LEADS ─── -->
 <div class="page" id="pageLeads">
-  <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
-    <div class="content-search" style="flex:1;min-width:200px"><span>🔍</span><input type="text" id="leadSearch" placeholder="Buscar por nome, e-mail ou telefone..." data-act="searchLeads"/></div>
+  <div id="leadsKpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px"></div>
+
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+    <div class="content-search" style="flex:1;min-width:220px"><span>🔍</span><input type="text" id="leadSearch" placeholder="Buscar nome, e-mail, telefone, mensagem..." data-act="searchLeads"/></div>
     <select id="leadStatusFilter" class="cat-filter-select" data-act="searchLeads">
       <option value="">Todos os status</option>
       <option value="new">🆕 Novos</option>
@@ -573,14 +575,44 @@
       <option value="lost">❌ Perdidos</option>
       <option value="spam">🚫 Spam</option>
     </select>
+    <select id="leadProfileFilter" class="cat-filter-select" data-act="searchLeads">
+      <option value="">Todos os perfis</option>
+      <option value="tecnico">Técnico</option>
+      <option value="oficina">Oficina</option>
+      <option value="autocenter">Auto center</option>
+      <option value="parabrisa">Parabrisa</option>
+      <option value="gestor">Gestor</option>
+      <option value="outro">Outro</option>
+    </select>
+    <select id="leadPeriodFilter" class="cat-filter-select" data-act="searchLeads">
+      <option value="all">Todo período</option>
+      <option value="today">Hoje</option>
+      <option value="7d">Últimos 7 dias</option>
+      <option value="30d">Últimos 30 dias</option>
+    </select>
+    <select id="leadSortFilter" class="cat-filter-select" data-act="searchLeads">
+      <option value="newest">Mais recentes</option>
+      <option value="oldest">Mais antigos</option>
+      <option value="name">Nome A-Z</option>
+      <option value="status">Status</option>
+    </select>
     <button data-act="refreshLeads" class="action-btn action-btn-edit" style="width:auto;padding:8px 18px;border-radius:8px">🔄 Atualizar</button>
     <button data-act="exportLeads" class="action-btn action-btn-edit" style="width:auto;padding:8px 18px;border-radius:8px">⬇️ Exportar CSV</button>
   </div>
+
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px" id="leadQuickFilters">
+    <button class="action-btn action-btn-edit" style="width:auto;padding:6px 12px;border-radius:999px;font-size:.74rem" data-act="leadQuickFilter" data-filter="new">🆕 Só novos</button>
+    <button class="action-btn action-btn-edit" style="width:auto;padding:6px 12px;border-radius:999px;font-size:.74rem" data-act="leadQuickFilter" data-filter="stale">⏰ Sem contato &gt; 24h</button>
+    <button class="action-btn action-btn-edit" style="width:auto;padding:6px 12px;border-radius:999px;font-size:.74rem" data-act="leadQuickFilter" data-filter="won">🏆 Ganhos</button>
+    <button class="action-btn action-btn-edit" style="width:auto;padding:6px 12px;border-radius:999px;font-size:.74rem" data-act="leadQuickFilter" data-filter="clear">Limpar filtros</button>
+  </div>
+
   <div class="table-card">
     <div class="table-card-header">
       <div><div class="table-card-title">Leads capturados na landing page</div><div class="table-card-sub" id="leadCountLbl">—</div></div>
+      <div style="font-size:.72rem;color:rgba(255,255,255,.45)" id="leadViewMeta"></div>
     </div>
-    <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Data</th><th>Nome</th><th>Contato</th><th>Perfil</th><th>Origem</th><th>Status</th><th>Ações</th></tr></thead><tbody id="leadsTbody"></tbody></table></div>
+    <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Lead</th><th>Contato</th><th>Perfil / Origem</th><th>Mensagem</th><th>Idade</th><th>Status</th><th>Ações</th></tr></thead><tbody id="leadsTbody"></tbody></table></div>
   </div>
 </div>
 
@@ -780,26 +812,43 @@
 
 <!-- ─── Modal lead ─── -->
 <div class="modal-overlay" id="leadModal">
-  <div class="modal">
+  <div class="modal" style="max-width:720px">
     <div class="modal-header">
-      <div class="modal-title" id="leadModalTitle">Detalhes do lead</div>
+      <div>
+        <div class="modal-title" id="leadModalTitle">Detalhes do lead</div>
+        <div id="leadModalSubtitle" style="font-size:.74rem;color:rgba(255,255,255,.45);margin-top:4px"></div>
+      </div>
       <button class="modal-close" data-act="closeModalAct" data-modal="leadModal">✕</button>
     </div>
-    <div id="leadModalBody"></div>
-    <div class="modal-section-title">Status</div>
-    <select class="config-input" id="leadModalStatus" style="width:100%">
-      <option value="new">🆕 Novo</option>
-      <option value="contacted">📞 Contatado</option>
-      <option value="qualified">✅ Qualificado</option>
-      <option value="won">🏆 Ganho</option>
-      <option value="lost">❌ Perdido</option>
-      <option value="spam">🚫 Spam</option>
-    </select>
+
+    <div id="leadModalBody" style="margin-bottom:14px"></div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px" id="leadModalQuickActions"></div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div>
+        <div class="modal-section-title">Status</div>
+        <select class="config-input" id="leadModalStatus" style="width:100%">
+          <option value="new">🆕 Novo</option>
+          <option value="contacted">📞 Contatado</option>
+          <option value="qualified">✅ Qualificado</option>
+          <option value="won">🏆 Ganho</option>
+          <option value="lost">❌ Perdido</option>
+          <option value="spam">🚫 Spam</option>
+        </select>
+      </div>
+      <div>
+        <div class="modal-section-title">Idade / SLA</div>
+        <div id="leadModalSla" style="padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);font-size:.82rem;color:rgba(255,255,255,.7)"></div>
+      </div>
+    </div>
+
     <div class="modal-section-title">Notas internas</div>
-    <textarea id="leadModalNotes" class="config-input" rows="3" style="width:100%;resize:vertical" placeholder="Anotações sobre o contato..."></textarea>
+    <textarea id="leadModalNotes" class="config-input" rows="5" style="width:100%;resize:vertical" placeholder="Registre contato, objeção, próximo passo, data combinada..."></textarea>
+
     <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
       <button class="modal-btn modal-btn-warn" id="btnDeleteLead" data-act="deleteLeadAct">🗑 Excluir</button>
-      <div style="display:flex;gap:10px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button class="modal-btn modal-btn-secondary" data-act="closeModalAct" data-modal="leadModal">Cancelar</button>
         <button class="modal-btn modal-btn-primary" data-act="saveLeadAct">Salvar</button>
       </div>
@@ -872,6 +921,9 @@ window.__acts = {
   searchLeads:    () => filterLeads(),
   refreshLeads:   () => loadLeads(),
   exportLeads:    () => exportLeadsCsv(),
+  leadQuickFilter: el => leadQuickFilter(el.dataset.filter),
+  leadQuickStatus: el => leadQuickStatus(el.dataset.status),
+  leadCopy:       el => leadCopy(el.dataset.copy),
   refreshAudit:      () => { if (typeof _auditView !== 'undefined' && _auditView === 'activity') loadUserActivityAudit(); else loadAuditoria(); },
   switchAuditTab:    el => switchAuditTab(el.dataset.tab, el),
   refreshActivityAudit: () => loadUserActivityAudit(),
@@ -1948,10 +2000,12 @@ const LEAD_STATUS_META = {
   contacted: ['📞 Contatado',   'rgba(139,92,246,.15)',  '#a78bfa'],
   qualified: ['✅ Qualificado', 'rgba(46,204,113,.15)',  '#2ecc71'],
   won:       ['🏆 Ganho',       'rgba(244,162,97,.15)',  '#f4a261'],
-  lost:      ['❌ Perdido',     'rgba(255,255,255,.08)', 'rgba(255,255,255,.5)'],
+  lost:      ['❌ Perdido',     'rgba(255,255,255,.08)', 'rgba(255,255,255,.55)'],
   spam:      ['🚫 Spam',        'rgba(220,53,69,.15)',   '#ff6b7a'],
 };
 const LEAD_PROFILE_LABELS = { tecnico:'Técnico', oficina:'Oficina', autocenter:'Auto center', parabrisa:'Parabrisa', gestor:'Gestor', outro:'Outro' };
+const LEAD_STATUS_ORDER = ['new','contacted','qualified','won','lost','spam'];
+window._leadQuickFilter = window._leadQuickFilter || '';
 
 function _leadsClient() {
   const cfg = (typeof SUPABASE_CONFIG !== 'undefined') ? SUPABASE_CONFIG : null;
@@ -1971,27 +2025,74 @@ function leadStatusBadge(st) {
   return `<span style="font-size:.72rem;background:${bg};color:${color};padding:2px 10px;border-radius:50px;white-space:nowrap">${label}</span>`;
 }
 
+function _leadAgeInfo(createdAt) {
+  const ts = createdAt ? new Date(createdAt).getTime() : NaN;
+  if (!Number.isFinite(ts)) return { label: '—', hours: Infinity, cls: 'rgba(255,255,255,.45)' };
+  const hours = (Date.now() - ts) / 36e5;
+  let label = '';
+  if (hours < 1) label = `${Math.max(1, Math.floor(hours * 60))} min`;
+  else if (hours < 24) label = `${Math.floor(hours)}h`;
+  else label = `${Math.floor(hours / 24)}d`;
+  const cls = hours >= 72 ? '#ff6b7a' : hours >= 24 ? '#f4a261' : 'rgba(255,255,255,.55)';
+  return { label, hours, cls };
+}
+
+function _leadIsStale(lead) {
+  const age = _leadAgeInfo(lead.created_at);
+  return lead.status === 'new' && age.hours >= 24;
+}
+
+function renderLeadsKpis(list) {
+  const el = document.getElementById('leadsKpis');
+  if (!el) return;
+  const all = window._leadsAll || [];
+  const now = Date.now();
+  const last7d = all.filter(l => now - new Date(l.created_at).getTime() <= 7 * 864e5).length;
+  const counts = { total: all.length, new: 0, contacted: 0, qualified: 0, won: 0, lost: 0, stale: 0 };
+  for (const l of all) {
+    if (counts[l.status] !== undefined) counts[l.status]++;
+    if (_leadIsStale(l)) counts.stale++;
+  }
+  const active = Math.max(0, counts.total - counts.spam - counts.lost);
+  const conv = active ? Math.round((counts.won / active) * 100) : 0;
+  const cards = [
+    ['Total', counts.total, 'rgba(255,255,255,.08)', '#fff'],
+    ['Novos', counts.new, 'rgba(0,180,216,.12)', '#00B4D8'],
+    ['Sem contato >24h', counts.stale, 'rgba(244,162,97,.12)', '#f4a261'],
+    ['Qualificados', counts.qualified, 'rgba(46,204,113,.12)', '#2ecc71'],
+    ['Ganhos', counts.won, 'rgba(244,162,97,.12)', '#f4a261'],
+    ['Conversão', conv + '%', 'rgba(139,92,246,.12)', '#a78bfa'],
+    ['Últimos 7d', last7d, 'rgba(255,255,255,.08)', '#fff'],
+  ];
+  el.innerHTML = cards.map(([label, value, bg, color]) => `
+    <div style="background:${bg};border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px 14px 12px">
+      <div style="font-size:.7rem;color:rgba(255,255,255,.45);text-transform:uppercase;letter-spacing:.05em">${esc(label)}</div>
+      <div style="font-size:1.45rem;font-weight:700;color:${color};margin-top:4px">${esc(String(value))}</div>
+    </div>`).join('');
+}
+
 async function loadLeads() {
   const tbody = document.getElementById('leadsTbody');
   const countEl = document.getElementById('leadCountLbl');
   if (!tbody) return;
   tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:rgba(255,255,255,.4);padding:24px">Carregando…</td></tr>';
-
   const sb = _leadsClient();
   if (!sb) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#ff6b7a;padding:24px">Supabase indisponível — não foi possível carregar os leads.</td></tr>';
     return;
   }
   try {
-    const { data, error } = await sb.from('leads').select('*').order('created_at', { ascending: false }).limit(300);
+    const { data, error } = await sb.from('leads').select('*').order('created_at', { ascending: false }).limit(500);
     if (error) throw error;
     window._leadsAll = data || [];
     window._leadsNewCount = window._leadsAll.filter(l => l.status === 'new').length;
+    renderLeadsKpis(window._leadsAll);
     updateBadges();
     if (countEl) countEl.textContent = window._leadsAll.length + ' lead' + (window._leadsAll.length !== 1 ? 's' : '');
     filterLeads();
   } catch (e) {
     window._leadsAll = [];
+    renderLeadsKpis([]);
     tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:#ff6b7a;padding:24px">Erro ao carregar leads: ${esc(e.message || '')}</td></tr>`;
   }
 }
@@ -2006,15 +2107,48 @@ async function refreshLeadsBadge() {
   } catch (_) { /* best-effort */ }
 }
 
+function leadQuickFilter(filter) {
+  window._leadQuickFilter = filter === 'clear' ? '' : (window._leadQuickFilter === filter ? '' : filter);
+  if (filter === 'clear' || !window._leadQuickFilter) {
+    const s = document.getElementById('leadStatusFilter'); if (s) s.value = '';
+    const p = document.getElementById('leadProfileFilter'); if (p) p.value = '';
+    const per = document.getElementById('leadPeriodFilter'); if (per) per.value = 'all';
+    const q = document.getElementById('leadSearch'); if (q) q.value = '';
+  }
+  document.querySelectorAll('#leadQuickFilters [data-act="leadQuickFilter"]').forEach(btn => {
+    const active = btn.dataset.filter && btn.dataset.filter !== 'clear' && btn.dataset.filter === window._leadQuickFilter;
+    btn.style.background = active ? 'rgba(0,180,216,.18)' : '';
+    btn.style.borderColor = active ? 'rgba(0,180,216,.45)' : '';
+    btn.style.color = active ? '#00B4D8' : '';
+  });
+  filterLeads();
+}
+
 function filterLeads() {
   const q  = (document.getElementById('leadSearch')?.value || '').toLowerCase().trim();
   const st = document.getElementById('leadStatusFilter')?.value || '';
-  let list = window._leadsAll || [];
+  const profile = document.getElementById('leadProfileFilter')?.value || '';
+  const period = document.getElementById('leadPeriodFilter')?.value || 'all';
+  const sort = document.getElementById('leadSortFilter')?.value || 'newest';
+  let list = [...(window._leadsAll || [])];
+  const now = Date.now();
   if (st) list = list.filter(l => l.status === st);
-  if (q)  list = list.filter(l =>
-    (l.name || '').toLowerCase().includes(q) ||
-    (l.email || '').toLowerCase().includes(q) ||
-    (l.phone || '').toLowerCase().includes(q));
+  if (profile) list = list.filter(l => (l.profile || '') === profile);
+  if (period === 'today') list = list.filter(l => now - new Date(l.created_at).getTime() <= 864e5);
+  if (period === '7d') list = list.filter(l => now - new Date(l.created_at).getTime() <= 7 * 864e5);
+  if (period === '30d') list = list.filter(l => now - new Date(l.created_at).getTime() <= 30 * 864e5);
+  if (window._leadQuickFilter === 'new') list = list.filter(l => l.status === 'new');
+  if (window._leadQuickFilter === 'stale') list = list.filter(_leadIsStale);
+  if (window._leadQuickFilter === 'won') list = list.filter(l => l.status === 'won');
+  if (q) list = list.filter(l => [l.name,l.email,l.phone,l.message,l.profile,l.utm_source,l.utm_campaign,l.notes].join(' ').toLowerCase().includes(q));
+
+  if (sort === 'oldest') list.sort((a,b) => new Date(a.created_at) - new Date(b.created_at));
+  else if (sort === 'name') list.sort((a,b) => String(a.name||'').localeCompare(String(b.name||''), 'pt-BR'));
+  else if (sort === 'status') list.sort((a,b) => LEAD_STATUS_ORDER.indexOf(a.status) - LEAD_STATUS_ORDER.indexOf(b.status) || (new Date(b.created_at)-new Date(a.created_at)));
+  else list.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+
+  const meta = document.getElementById('leadViewMeta');
+  if (meta) meta.textContent = `${list.length} exibido(s) de ${(window._leadsAll||[]).length}`;
   renderLeads(list);
 }
 
@@ -2022,21 +2156,33 @@ function renderLeads(list) {
   const tbody = document.getElementById('leadsTbody');
   if (!tbody) return;
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:rgba(255,255,255,.35);padding:24px">Nenhum lead encontrado.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:rgba(255,255,255,.35);padding:24px">Nenhum lead encontrado com os filtros atuais.</td></tr>';
     return;
   }
   tbody.innerHTML = list.map(l => {
     const dt = new Date(l.created_at).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', year:'2-digit', hour:'2-digit', minute:'2-digit' });
-    const origem = l.utm_source
-      ? esc(l.utm_source) + (l.utm_campaign ? ' / ' + esc(l.utm_campaign) : '')
-      : (l.referrer ? 'referrer' : 'direto');
+    const origem = l.utm_source ? esc(l.utm_source) + (l.utm_campaign ? ' / ' + esc(l.utm_campaign) : '') : (l.referrer ? 'Referrer' : 'Direto');
     const wa = (l.phone || '').replace(/\D/g, '');
+    const age = _leadAgeInfo(l.created_at);
+    const stale = _leadIsStale(l);
+    const msg = String(l.message || '').trim();
+    const msgPreview = msg ? esc(msg.length > 80 ? msg.slice(0, 80) + '…' : msg) : '<span style="color:rgba(255,255,255,.28)">Sem mensagem</span>';
     return `<tr>
-      <td style="font-size:.74rem;color:rgba(255,255,255,.45);white-space:nowrap">${dt}</td>
-      <td style="font-size:.82rem;color:rgba(255,255,255,.85)">${esc(l.name)}</td>
-      <td style="font-size:.78rem;color:rgba(255,255,255,.6)">${esc(l.email)}<div style="font-size:.72rem;color:rgba(255,255,255,.4)">${esc(l.phone || '')}</div></td>
-      <td style="font-size:.74rem;color:rgba(255,255,255,.5)">${esc(LEAD_PROFILE_LABELS[l.profile] || l.profile || '—')}</td>
-      <td style="font-size:.74rem;color:rgba(255,255,255,.5)">${origem}<div style="font-size:.68rem;color:rgba(255,255,255,.3)">${esc(l.device || '')}</div></td>
+      <td style="min-width:220px">
+        <div style="font-size:.84rem;color:rgba(255,255,255,.88);font-weight:600">${esc(l.name || '—')}</div>
+        <div style="font-size:.72rem;color:rgba(255,255,255,.4);margin-top:2px">${dt}</div>
+        ${stale ? '<div style="font-size:.68rem;color:#f4a261;margin-top:4px">⏰ Sem contato &gt; 24h</div>' : ''}
+      </td>
+      <td style="font-size:.78rem;color:rgba(255,255,255,.68);min-width:200px">
+        <div>${esc(l.email || '—')}</div>
+        <div style="font-size:.72rem;color:rgba(255,255,255,.42)">${esc(l.phone || 'Sem telefone')}</div>
+      </td>
+      <td style="font-size:.74rem;color:rgba(255,255,255,.58);min-width:170px">
+        <div>${esc(LEAD_PROFILE_LABELS[l.profile] || l.profile || '—')}</div>
+        <div style="font-size:.7rem;color:rgba(255,255,255,.38)">${origem} · ${esc(l.device || '—')}</div>
+      </td>
+      <td style="font-size:.74rem;color:rgba(255,255,255,.58);min-width:220px">${msgPreview}</td>
+      <td style="font-size:.76rem;color:${age.cls};white-space:nowrap">${esc(age.label)}</td>
       <td>${leadStatusBadge(l.status)}</td>
       <td style="white-space:nowrap">
         ${wa ? `<a href="https://wa.me/${wa}" target="_blank" rel="noopener" class="action-btn action-btn-edit" style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:6px;text-decoration:none" title="WhatsApp">💬</a> ` : ''}
@@ -2050,23 +2196,43 @@ function openLead(id) {
   const l = (window._leadsAll || []).find(x => x.id === id);
   if (!l) return;
   window._leadBeingEdited = id;
+  const age = _leadAgeInfo(l.created_at);
   document.getElementById('leadModalTitle').textContent = l.name || 'Lead';
+  document.getElementById('leadModalSubtitle').textContent = `${l.email || 'sem e-mail'} · ${new Date(l.created_at).toLocaleString('pt-BR')}`;
+
   const rows = [
-    ['E-mail',       l.email],
-    ['WhatsApp',     l.phone || '—'],
-    ['Perfil',       LEAD_PROFILE_LABELS[l.profile] || l.profile || '—'],
-    ['Mensagem',     l.message || '—'],
-    ['UTM',          [l.utm_source, l.utm_medium, l.utm_campaign, l.utm_term, l.utm_content].filter(Boolean).join(' / ') || '—'],
-    ['Referrer',     l.referrer || '—'],
-    ['Página',       l.landing_page || '/'],
-    ['Dispositivo',  l.device || '—'],
-    ['Recebido em',  new Date(l.created_at).toLocaleString('pt-BR')],
+    ['E-mail', l.email || '—'],
+    ['WhatsApp', l.phone || '—'],
+    ['Perfil', LEAD_PROFILE_LABELS[l.profile] || l.profile || '—'],
+    ['Mensagem', l.message || '—'],
+    ['Origem', l.utm_source ? [l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(' / ') : (l.referrer || 'Direto')],
+    ['UTM completo', [l.utm_source, l.utm_medium, l.utm_campaign, l.utm_term, l.utm_content].filter(Boolean).join(' / ') || '—'],
+    ['Referrer', l.referrer || '—'],
+    ['Página', l.landing_page || '/'],
+    ['Dispositivo', l.device || '—'],
+    ['Notas atuais', l.notes || '—'],
   ];
   document.getElementById('leadModalBody').innerHTML = rows.map(([k, v]) =>
-    `<div style="display:flex;gap:12px;margin-bottom:8px"><div style="min-width:110px;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:rgba(255,255,255,.35)">${k}</div><div style="font-size:.84rem;color:rgba(255,255,255,.8);word-break:break-word">${esc(String(v))}</div></div>`
+    `<div style="display:flex;gap:12px;margin-bottom:8px"><div style="min-width:120px;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:rgba(255,255,255,.35)">${esc(k)}</div><div style="font-size:.84rem;color:rgba(255,255,255,.82);word-break:break-word">${esc(String(v))}</div></div>`
   ).join('');
+
+  const wa = (l.phone || '').replace(/\D/g, '');
+  const quick = [];
+  if (wa) quick.push(`<a href="https://wa.me/${wa}" target="_blank" rel="noopener" class="action-btn action-btn-edit" style="width:auto;padding:7px 12px;border-radius:8px;text-decoration:none">💬 WhatsApp</a>`);
+  if (l.email) quick.push(`<a href="mailto:${encodeURIComponent(l.email)}" class="action-btn action-btn-edit" style="width:auto;padding:7px 12px;border-radius:8px;text-decoration:none">✉️ E-mail</a>`);
+  if (l.email) quick.push(`<button class="action-btn action-btn-edit" style="width:auto;padding:7px 12px;border-radius:8px" data-act="leadCopy" data-copy="${esc(l.email)}">📋 Copiar e-mail</button>`);
+  quick.push(`<button class="action-btn action-btn-edit" style="width:auto;padding:7px 12px;border-radius:8px" data-act="leadQuickStatus" data-status="contacted">📞 Marcar contatado</button>`);
+  quick.push(`<button class="action-btn action-btn-edit" style="width:auto;padding:7px 12px;border-radius:8px" data-act="leadQuickStatus" data-status="qualified">✅ Qualificar</button>`);
+  document.getElementById('leadModalQuickActions').innerHTML = quick.join('');
+
+  const sla = document.getElementById('leadModalSla');
+  if (sla) {
+    const stale = _leadIsStale(l);
+    sla.innerHTML = `<div style="font-weight:600;color:${age.cls}">${esc(age.label)} desde o cadastro</div><div style="font-size:.74rem;color:rgba(255,255,255,.45);margin-top:4px">${stale ? 'Atenção: lead novo sem contato há mais de 24h.' : 'Dentro da janela inicial ou já em andamento.'}</div>`;
+  }
+
   document.getElementById('leadModalStatus').value = l.status || 'new';
-  document.getElementById('leadModalNotes').value  = l.notes || '';
+  document.getElementById('leadModalNotes').value = l.notes || '';
   openModal('leadModal');
 }
 
@@ -2076,13 +2242,30 @@ async function saveLead() {
   const sb = _leadsClient();
   if (!sb) { showToast('Supabase indisponível.'); return; }
   const status = document.getElementById('leadModalStatus').value;
-  const notes  = document.getElementById('leadModalNotes').value.trim() || null;
+  const notes = document.getElementById('leadModalNotes').value.trim() || null;
   const { error } = await sb.from('leads').update({ status, notes }).eq('id', id);
   if (error) { showToast('Erro ao salvar: ' + error.message); return; }
+  const lead = (window._leadsAll || []).find(l => l.id === id);
+  if (lead) { lead.status = status; lead.notes = notes; }
   closeModal('leadModal');
   showToast('Lead atualizado!');
   AUTH.logAudit?.('update_lead', id, { status });
-  loadLeads();
+  renderLeadsKpis(window._leadsAll || []);
+  updateBadges();
+  filterLeads();
+}
+
+async function leadQuickStatus(status) {
+  const id = window._leadBeingEdited;
+  if (!id || !status) return;
+  document.getElementById('leadModalStatus').value = status;
+  await saveLead();
+}
+
+async function leadCopy(value) {
+  if (!value) return;
+  try { await navigator.clipboard.writeText(value); showToast('E-mail copiado!'); }
+  catch (_) { showToast('Não foi possível copiar.'); }
 }
 
 function deleteLead() {
@@ -2101,7 +2284,28 @@ function deleteLead() {
 }
 
 function exportLeadsCsv() {
-  const list = window._leadsAll || [];
+  const q  = (document.getElementById('leadSearch')?.value || '').toLowerCase().trim();
+  const st = document.getElementById('leadStatusFilter')?.value || '';
+  const profile = document.getElementById('leadProfileFilter')?.value || '';
+  const period = document.getElementById('leadPeriodFilter')?.value || 'all';
+  const sort = document.getElementById('leadSortFilter')?.value || 'newest';
+  // export current filtered view for practical use
+  let list = [...(window._leadsAll || [])];
+  const now = Date.now();
+  if (st) list = list.filter(l => l.status === st);
+  if (profile) list = list.filter(l => (l.profile || '') === profile);
+  if (period === 'today') list = list.filter(l => now - new Date(l.created_at).getTime() <= 864e5);
+  if (period === '7d') list = list.filter(l => now - new Date(l.created_at).getTime() <= 7 * 864e5);
+  if (period === '30d') list = list.filter(l => now - new Date(l.created_at).getTime() <= 30 * 864e5);
+  if (window._leadQuickFilter === 'new') list = list.filter(l => l.status === 'new');
+  if (window._leadQuickFilter === 'stale') list = list.filter(_leadIsStale);
+  if (window._leadQuickFilter === 'won') list = list.filter(l => l.status === 'won');
+  if (q) list = list.filter(l => [l.name,l.email,l.phone,l.message,l.profile,l.utm_source,l.utm_campaign,l.notes].join(' ').toLowerCase().includes(q));
+  if (sort === 'oldest') list.sort((a,b) => new Date(a.created_at) - new Date(b.created_at));
+  else if (sort === 'name') list.sort((a,b) => String(a.name||'').localeCompare(String(b.name||''), 'pt-BR'));
+  else if (sort === 'status') list.sort((a,b) => LEAD_STATUS_ORDER.indexOf(a.status) - LEAD_STATUS_ORDER.indexOf(b.status) || (new Date(b.created_at)-new Date(a.created_at)));
+  else list.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+
   if (!list.length) { showToast('Nenhum lead para exportar.'); return; }
   const cols = ['created_at','name','email','phone','profile','status','message','utm_source','utm_medium','utm_campaign','utm_term','utm_content','referrer','landing_page','device','notes'];
   const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
@@ -2112,6 +2316,7 @@ function exportLeadsCsv() {
   a.download = `leads-${new Date().toISOString().slice(0,10)}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(a.href);
+  showToast(`${list.length} lead(s) exportado(s).`);
 }
 
 /* ─── Navegação ─── */

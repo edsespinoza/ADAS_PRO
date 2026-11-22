@@ -86,6 +86,13 @@
     .content-search input::placeholder{color:rgba(255,255,255,.3);}
     .cat-filter-select{padding:8px 14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:8px;color:#fff;font-size:.85rem;outline:none;}
     .cat-filter-select option{background:#0D1821;}
+    .toolbar-btn{padding:8px 16px;border-radius:8px;font-size:.82rem;font-weight:600;cursor:pointer;transition:var(--transition);border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:rgba(255,255,255,.78);display:inline-flex;align-items:center;gap:6px;white-space:nowrap;}
+    .toolbar-btn:hover{background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.18);}
+    .toolbar-btn-primary{background:rgba(0,180,216,.14);color:var(--tech);border-color:rgba(0,180,216,.25);}
+    .toolbar-btn-primary:hover{background:rgba(0,180,216,.22);color:#fff;}
+    .filter-chip{padding:6px 12px;border-radius:999px;font-size:.74rem;font-weight:500;cursor:pointer;transition:var(--transition);border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);color:rgba(255,255,255,.62);}
+    .filter-chip:hover{background:rgba(255,255,255,.07);color:#fff;}
+    .filter-chip.active{background:rgba(0,180,216,.14);border-color:rgba(0,180,216,.35);color:var(--tech);}
 
     /* ─── Gestores grid ─── */
     .gestores-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;}
@@ -562,9 +569,9 @@
 <!-- Botão mobile -->
 <!-- ─── LEADS ─── -->
 <div class="page" id="pageLeads">
-  <div id="leadsKpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px"></div>
+  <div class="stats-row" id="leadsKpis" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:20px"></div>
 
-  <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+  <div class="content-filters" style="margin-bottom:10px">
     <div class="content-search" style="flex:1;min-width:220px"><span>🔍</span><input type="text" id="leadSearch" placeholder="Buscar nome, e-mail, telefone, mensagem..." data-act="searchLeads"/></div>
     <select id="leadStatusFilter" class="cat-filter-select" data-act="searchLeads">
       <option value="">Todos os status</option>
@@ -596,15 +603,15 @@
       <option value="name">Nome A-Z</option>
       <option value="status">Status</option>
     </select>
-    <button data-act="refreshLeads" class="action-btn action-btn-edit" style="width:auto;padding:8px 18px;border-radius:8px">🔄 Atualizar</button>
-    <button data-act="exportLeads" class="action-btn action-btn-edit" style="width:auto;padding:8px 18px;border-radius:8px">⬇️ Exportar CSV</button>
+    <button data-act="refreshLeads" class="toolbar-btn">🔄 Atualizar</button>
+    <button data-act="exportLeads" class="toolbar-btn toolbar-btn-primary">⬇️ Exportar CSV</button>
   </div>
 
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px" id="leadQuickFilters">
-    <button class="action-btn action-btn-edit" style="width:auto;padding:6px 12px;border-radius:999px;font-size:.74rem" data-act="leadQuickFilter" data-filter="new">🆕 Só novos</button>
-    <button class="action-btn action-btn-edit" style="width:auto;padding:6px 12px;border-radius:999px;font-size:.74rem" data-act="leadQuickFilter" data-filter="stale">⏰ Sem contato &gt; 24h</button>
-    <button class="action-btn action-btn-edit" style="width:auto;padding:6px 12px;border-radius:999px;font-size:.74rem" data-act="leadQuickFilter" data-filter="won">🏆 Ganhos</button>
-    <button class="action-btn action-btn-edit" style="width:auto;padding:6px 12px;border-radius:999px;font-size:.74rem" data-act="leadQuickFilter" data-filter="clear">Limpar filtros</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px" id="leadQuickFilters">
+    <button class="filter-chip" data-act="leadQuickFilter" data-filter="new">🆕 Só novos</button>
+    <button class="filter-chip" data-act="leadQuickFilter" data-filter="stale">⏰ Sem contato &gt; 24h</button>
+    <button class="filter-chip" data-act="leadQuickFilter" data-filter="won">🏆 Ganhos</button>
+    <button class="filter-chip" data-act="leadQuickFilter" data-filter="clear">Limpar filtros</button>
   </div>
 
   <div class="table-card">
@@ -2048,7 +2055,7 @@ function renderLeadsKpis(list) {
   const all = window._leadsAll || [];
   const now = Date.now();
   const last7d = all.filter(l => now - new Date(l.created_at).getTime() <= 7 * 864e5).length;
-  const counts = { total: all.length, new: 0, contacted: 0, qualified: 0, won: 0, lost: 0, stale: 0 };
+  const counts = { total: all.length, new: 0, contacted: 0, qualified: 0, won: 0, lost: 0, spam: 0, stale: 0 };
   for (const l of all) {
     if (counts[l.status] !== undefined) counts[l.status]++;
     if (_leadIsStale(l)) counts.stale++;
@@ -2056,18 +2063,19 @@ function renderLeadsKpis(list) {
   const active = Math.max(0, counts.total - counts.spam - counts.lost);
   const conv = active ? Math.round((counts.won / active) * 100) : 0;
   const cards = [
-    ['Total', counts.total, 'rgba(255,255,255,.08)', '#fff'],
-    ['Novos', counts.new, 'rgba(0,180,216,.12)', '#00B4D8'],
-    ['Sem contato >24h', counts.stale, 'rgba(244,162,97,.12)', '#f4a261'],
-    ['Qualificados', counts.qualified, 'rgba(46,204,113,.12)', '#2ecc71'],
-    ['Ganhos', counts.won, 'rgba(244,162,97,.12)', '#f4a261'],
-    ['Conversão', conv + '%', 'rgba(139,92,246,.12)', '#a78bfa'],
-    ['Últimos 7d', last7d, 'rgba(255,255,255,.08)', '#fff'],
+    { icon:'🎯', value: counts.total, label:'Total de leads', color:'var(--white)' },
+    { icon:'🆕', value: counts.new, label:'Novos', color:'var(--tech)' },
+    { icon:'⏰', value: counts.stale, label:'Sem contato >24h', color:'var(--warning)' },
+    { icon:'✅', value: counts.qualified, label:'Qualificados', color:'var(--success)' },
+    { icon:'🏆', value: counts.won, label:'Ganhos', color:'var(--accent)' },
+    { icon:'📈', value: conv + '%', label:'Conversão', color:'#a78bfa' },
+    { icon:'📅', value: last7d, label:'Últimos 7 dias', color:'var(--white)' },
   ];
-  el.innerHTML = cards.map(([label, value, bg, color]) => `
-    <div style="background:${bg};border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px 14px 12px">
-      <div style="font-size:.7rem;color:rgba(255,255,255,.45);text-transform:uppercase;letter-spacing:.05em">${esc(label)}</div>
-      <div style="font-size:1.45rem;font-weight:700;color:${color};margin-top:4px">${esc(String(value))}</div>
+  el.innerHTML = cards.map(c => `
+    <div class="stat-card">
+      <div class="stat-card-icon">${c.icon}</div>
+      <div class="stat-card-value" style="color:${c.color}">${esc(String(c.value))}</div>
+      <div class="stat-card-label">${esc(c.label)}</div>
     </div>`).join('');
 }
 
@@ -2117,9 +2125,7 @@ function leadQuickFilter(filter) {
   }
   document.querySelectorAll('#leadQuickFilters [data-act="leadQuickFilter"]').forEach(btn => {
     const active = btn.dataset.filter && btn.dataset.filter !== 'clear' && btn.dataset.filter === window._leadQuickFilter;
-    btn.style.background = active ? 'rgba(0,180,216,.18)' : '';
-    btn.style.borderColor = active ? 'rgba(0,180,216,.45)' : '';
-    btn.style.color = active ? '#00B4D8' : '';
+    btn.classList.toggle('active', active);
   });
   filterLeads();
 }

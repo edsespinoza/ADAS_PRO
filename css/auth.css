@@ -683,7 +683,7 @@
   border: 1px solid rgba(255,255,255,.1);
   border-radius: var(--radius-lg);
   padding: 36px;
-  width: 100%; max-width: 580px;
+  width: 100%; max-width: 680px;
   max-height: 90vh;
   overflow-y: auto;
   transform: translateY(20px);

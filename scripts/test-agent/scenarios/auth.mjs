@@ -42,6 +42,7 @@ export const authScenario = {
     },
     {
       id: 'valid-login-superadmin',
+      requiresAuth: true,
       expected: 'Credencial superadmin autentica e acessa área protegida',
       fixHint: 'Verificar Supabase Auth, credenciais, perfil/role, redirecionamento pós-login.',
       async run({ page, config }) {
@@ -51,6 +52,7 @@ export const authScenario = {
     },
     {
       id: 'logout-clears-session',
+      requiresAuth: true,
       expected: 'Logout limpa sessão e protege rota',
       fixHint: 'Verificar AUTH.logout, limpeza localStorage/sessionStorage e guards.',
       async run({ page, config }) {

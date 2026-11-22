@@ -3088,7 +3088,7 @@
 
 <script src="js/supabase.min.js" integrity="sha384-sfbOag7cEcqn2DK53T/iBNAH/2cMCf7bSzJDwBhV117A0z/NIj9Usei1jKIBY1Ae" crossorigin="anonymous"></script>
 <script src="js/supabase-config.js?v=20260815" integrity="sha384-+zH8Lvq7S756CXZLZ7yMcfO0rC6SrSNVhFrQKNcBSx6DwYpetm/4zUGNLwTnqoII"></script>
-<script src="js/auth.js?v=20260815" integrity="sha384-Eh1bcXXxOKMK9Whsyl672NhDUKwrG3iCicSXHg/wxTmRV0fr2RrBEjdqOPjwfU64"></script>
+<script src="js/auth.js?v=20260815" integrity="sha384-kgYjUijRjIWpe67omtcsG7Vr5eQ8xZ3odVPhYcMc4YF3eXr9aQ5t5MoVHI15+73p"></script>
 <script src="js/purify.min.js?v=20260815" integrity="sha384-+VfUPEb0PdtChMwmBcBmykRMDd+v6D/oFmB3rZM/puCMDYcIvF968OimRh4KQY9a"></script>
 <script>
 /* ─── Delegation CSP — handlers dinâmicos (data-act) + listeners propriedade ─── */
@@ -4885,20 +4885,25 @@ async function submitNewUser() {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('E-mail inválido.', 'error'); return; }
   if (password.length < 8) { showToast('Senha muito curta (mín. 8 chars).', 'error'); return; }
   if (!/[A-Z]/.test(password)) { showToast('Senha precisa de 1 letra maiúscula.', 'error'); return; }
+  if (!/[a-z]/.test(password)) { showToast('Senha precisa de 1 letra minúscula.', 'error'); return; }
   if (!/[0-9]/.test(password)) { showToast('Senha precisa de 1 número.', 'error'); return; }
 
+  const btn = document.querySelector('#drawerNewUser .drawer-btn-submit');
   try {
-    const btn = document.querySelector('#drawerNewUser .drawer-btn-submit');
     if (btn) { btn.textContent = 'Criando...'; btn.disabled = true; }
-    await AUTH.createUserDirect({ name, email, password, role, status, permissions, plan: role==='membro'?'free':'premium' });
+    const res = await AUTH.createUserDirect({ name, email, password, role, status, permissions, plan: role==='membro'?'free':'premium' });
+    if (!res || res.ok !== true) {
+      const msg = (res && (res.msg || res.error)) || 'Falha ao criar usuário.';
+      showToast('Erro: ' + msg, 'error');
+      return;
+    }
     showToast(name + ' criado com sucesso!', 'success');
     closeDrawerNewUser();
     renderAdmins();
     loadEditorialStats();
-    if (btn) { btn.textContent = 'Criar usuário'; btn.disabled = false; }
   } catch(e) {
     showToast('Erro: ' + (e.message||'Falha ao criar usuário'), 'error');
-    const btn = document.querySelector('#drawerNewUser .drawer-btn-submit');
+  } finally {
     if (btn) { btn.textContent = 'Criar usuário'; btn.disabled = false; }
   }
 }

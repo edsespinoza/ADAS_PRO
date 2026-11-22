@@ -2335,10 +2335,30 @@ const AUTH = (function () {
       } catch(_) {}
     }
     try {
-      const { data, error } = await _sb.functions.invoke(name, { body: payload });
-      if (error) return { ok:false, msg: error.message };
+      // Prefer direct fetch to avoid browser CORS preflight failures when
+      // deployed edge functions do not allow the `apikey` header sent by
+      // supabase-js functions.invoke(). Keep Authorization only.
+      const session = (await _sb.auth.getSession())?.data?.session;
+      const token = session?.access_token;
+      if (!token) return { ok:false, msg:'Sessão inválida. Faça login novamente.' };
+      const baseUrl = String(_sb.supabaseUrl || '').replace(/\/$/, '');
+      const resp = await fetch(`${baseUrl}/functions/v1/${name}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload || {}),
+      });
+      let data = null;
+      try { data = await resp.json(); } catch(_) { data = null; }
+      if (!resp.ok) {
+        const msg = (data && (data.error || data.message || data.msg))
+          || `Edge Function ${name} falhou (${resp.status}).`;
+        return { ok:false, msg, status: resp.status, data };
+      }
       return { ok:true, data };
-    } catch(e) { return { ok:false, msg: e.message }; }
+    } catch(e) { return { ok:false, msg: e.message || 'Falha ao chamar Edge Function.' }; }
   }
 
   /* ─── Export público ─── */

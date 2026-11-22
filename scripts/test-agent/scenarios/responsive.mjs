@@ -10,6 +10,7 @@ const VIEWPORTS = [
 export const responsiveScenario = {
   id: 'responsive',
   name: 'Responsive / Layout Sanity',
+  requiresAuth: true,
   tests: VIEWPORTS.map(([name, vp]) => ({
     id: `admin-layout-${name}`,
     expected: `Admin sem overflow horizontal grave em ${name}`,

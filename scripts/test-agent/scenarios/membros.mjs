@@ -4,6 +4,7 @@ import { ensureLoggedIn, gotoAndReady, hasVisible } from './_helpers.mjs';
 export const membrosScenario = {
   id: 'membros',
   name: 'Members Area / Bulletins',
+  requiresAuth: true,
   tests: [
     {
       id: 'membros-loads',

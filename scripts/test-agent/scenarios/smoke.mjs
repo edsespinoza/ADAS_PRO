@@ -4,13 +4,14 @@ import { gotoAndReady, hasVisible } from './_helpers.mjs';
 const PUBLIC_PAGES = [
   ['/', 'Home', ['body', 'header, nav, main']],
   ['/login.html', 'Login', ['#email, input[type="email"]', '#password, input[type="password"]']],
-  ['/reset-password.html', 'Reset Password', ['form', 'input[type="password"], #newPassword, #password']],
+  ['/reset-password.html', 'Reset Password', ['form', '#stateForm, #stateError, #stateSuccess, #newPassword, input[type="password"]', 'body']],
   ['/membros.html', 'Membros (redirect/guard)', ['body']],
 ];
 
 export const smokeScenario = {
   id: 'smoke',
   name: 'Smoke / Public Pages',
+  requiresAuth: false,
   tests: [
     ...PUBLIC_PAGES.map(([path, name, selectors]) => ({
       id: `page-${name.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`,

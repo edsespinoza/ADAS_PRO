@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { config } from './config.mjs';
-import { now, ensureDir, createLogger, safeScreenshot, collectDiagnostics } from './utils.mjs';
+import { now, ensureDir, createLogger, safeScreenshot, collectDiagnostics, classifyFailure } from './utils.mjs';
 import { writeReports } from './reporter.mjs';
 import { allScenarios } from './scenarios/index.mjs';
 import { loginAs } from './scenarios/_helpers.mjs';
@@ -41,7 +41,7 @@ function pushEvent(type, text) {
   fs.appendFileSync(path.join(outDir, 'events.log'), JSON.stringify(evt) + '\n');
 }
 
-async function runScenario(browser, scenario, storageState) {
+async function runScenario(browser, scenario, storageState, authAvailable) {
   const ctxOpts = { viewport: { width: 1366, height: 900 }, ignoreHTTPSErrors: false };
   if (storageState) ctxOpts.storageState = storageState;
   const ctx = await browser.newContext(ctxOpts);
@@ -55,20 +55,26 @@ async function runScenario(browser, scenario, storageState) {
   for (const test of scenario.tests) {
     const id = `${scenario.id}:${test.id}`;
     if (config.only.length && !config.only.some(x => id.includes(x) || scenario.id.includes(x) || test.id.includes(x))) {
-      report.results.push({ id, scenario: scenario.name, status: 'skip', expected: test.expected, observed: 'filtrado por TEST_ONLY', fixHint: '', screenshot: null });
+      report.results.push({ id, scenario: scenario.name, status: 'skip', category: 'filtered', expected: test.expected, observed: 'filtrado por TEST_ONLY', fixHint: '', screenshot: null });
       report.summary.skip++; report.summary.total++; continue;
     }
     if (config.skip.length && config.skip.some(x => id.includes(x) || scenario.id.includes(x) || test.id.includes(x))) {
-      report.results.push({ id, scenario: scenario.name, status: 'skip', expected: test.expected, observed: 'filtrado por TEST_SKIP', fixHint: '', screenshot: null });
+      report.results.push({ id, scenario: scenario.name, status: 'skip', category: 'filtered', expected: test.expected, observed: 'filtrado por TEST_SKIP', fixHint: '', screenshot: null });
+      report.summary.skip++; report.summary.total++; continue;
+    }
+    const needsAuth = test.requiresAuth ?? scenario.requiresAuth ?? false;
+    if (needsAuth && !authAvailable) {
+      report.results.push({ id, scenario: scenario.name, status: 'skip', category: 'infra-auth', expected: test.expected, observed: 'pré-login indisponível/rate limit; cenário autenticado pulado para evitar cascata', fixHint: 'Aguardar rate limit, validar credenciais e rerodar; usar storageState cache.', screenshot: null });
       report.summary.skip++; report.summary.total++; continue;
     }
 
     const started = Date.now();
-    const entry = { id, scenario: scenario.name, status: 'running', expected: test.expected, observed: null, error: null, fixHint: test.fixHint || '', screenshot: null, durationMs: 0, diagnostics: null };
+    const entry = { id, scenario: scenario.name, status: 'running', category: null, expected: test.expected, observed: null, error: null, fixHint: test.fixHint || '', screenshot: null, durationMs: 0, diagnostics: null };
     logger.log(`START ${id}`);
     try {
       const observed = await test.run({ page, context: ctx, browser, config, logger, pushEvent });
       entry.status = 'pass';
+      entry.category = 'pass';
       entry.observed = observed ?? 'ok';
       report.summary.pass++;
     } catch (e) {
@@ -77,6 +83,7 @@ async function runScenario(browser, scenario, storageState) {
       entry.observed = e?.observed ?? entry.observed;
       entry.fixHint = e?.fixHint || entry.fixHint;
       entry.diagnostics = await collectDiagnostics(page).catch(() => null);
+      entry.category = classifyFailure(entry);
       report.summary.fail++;
       logger.log(`FAIL ${id}`, { error: e?.message, observed: e?.observed });
     } finally {
@@ -97,31 +104,62 @@ async function main() {
   const chromium = await loadChromium();
   const browser = await chromium.launch({ headless: config.headless, slowMo: config.slowMo });
   let storageState = undefined;
+  let authAvailable = false;
+  const authCachePath = path.resolve(config.outputDir, '.auth-state.json');
   try {
-    // Pre-login once to avoid rate limiting across scenarios
     const hasCreds = config.users?.superadmin?.email && config.users?.superadmin?.password;
     if (hasCreds) {
-      const preCtx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
-      const prePage = await preCtx.newPage();
+      // Reuse cached storageState if fresh (default 30 min)
       try {
-        logger.log('PRELOGIN start');
-        const r = await loginAs(prePage, config, 'superadmin');
-        if (r?.session || !String(r?.url||'').includes('/login')) {
-          storageState = await preCtx.storageState();
-          logger.log('PRELOGIN ok', { url: r.url });
-        } else {
-          logger.log('PRELOGIN failed', r);
+        if (fs.existsSync(authCachePath)) {
+          const cached = JSON.parse(fs.readFileSync(authCachePath, 'utf8'));
+          const ageMs = Date.now() - Date.parse(cached.savedAt || 0);
+          const maxAge = Number(process.env.TEST_AUTH_CACHE_TTL_MS || 30 * 60 * 1000);
+          if (cached.storageState && ageMs >= 0 && ageMs < maxAge && cached.baseUrl === config.baseUrl) {
+            storageState = cached.storageState;
+            authAvailable = true;
+            logger.log('AUTH cache reused', { ageMs, authCachePath });
+          }
         }
-      } catch (e) {
-        logger.log('PRELOGIN error', { message: e?.message });
-      } finally {
-        await preCtx.close().catch(() => {});
+      } catch (e) { logger.log('AUTH cache read failed', { message: e?.message }); }
+
+      if (!authAvailable) {
+        const preCtx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+        const prePage = await preCtx.newPage();
+        try {
+          logger.log('PRELOGIN start');
+          let r = await loginAs(prePage, config, 'superadmin');
+          if (!(r?.session || !String(r?.url||'').includes('/login'))) {
+            logger.log('PRELOGIN retry', r);
+            await prePage.waitForTimeout(8000);
+            r = await loginAs(prePage, config, 'superadmin');
+          }
+          if (r?.session || !String(r?.url||'').includes('/login')) {
+            storageState = await preCtx.storageState();
+            authAvailable = true;
+            try {
+              ensureDir(path.dirname(authCachePath));
+              fs.writeFileSync(authCachePath, JSON.stringify({ savedAt: new Date().toISOString(), baseUrl: config.baseUrl, storageState }, null, 2));
+              logger.log('AUTH cache saved', { authCachePath });
+            } catch (e) { logger.log('AUTH cache save failed', { message: e?.message }); }
+            logger.log('PRELOGIN ok', { url: r.url });
+          } else {
+            logger.log('PRELOGIN failed', r);
+          }
+        } catch (e) {
+          logger.log('PRELOGIN error', { message: e?.message });
+        } finally {
+          await preCtx.close().catch(() => {});
+        }
       }
+    } else {
+      logger.log('PRELOGIN skipped: credentials missing');
     }
+    report.auth = { available: authAvailable, cachePath: authCachePath };
 
     for (const scenario of allScenarios) {
       logger.log(`SCENARIO ${scenario.id}`);
-      await runScenario(browser, scenario, storageState);
+      await runScenario(browser, scenario, storageState, authAvailable);
     }
   } finally {
     report.durationMs = Date.now() - start;

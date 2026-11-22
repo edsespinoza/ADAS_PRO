@@ -51,6 +51,15 @@ export function assertCond(cond, message, observed, fixHint) {
   }
 }
 
+export function classifyFailure(entry = {}) {
+  const text = `${entry.error || ''} ${JSON.stringify(entry.observed || '')}`.toLowerCase();
+  if (/login falhou|rate limit|too many requests|muitas tentativas|429/.test(text)) return 'infra-auth';
+  if (/timeout|net::|navigation|target closed|browser has been closed|econn|enotfound/.test(text)) return 'infra-network';
+  if (/seletor|selector|não encontrado|not visible|not found|strict mode violation/.test(text)) return 'selector-or-ui';
+  if (/overflow|layout|responsiv/.test(text)) return 'layout';
+  return 'product-or-assertion';
+}
+
 export async function waitForAny(page, selectors, timeout = 8000) {
   const start = Date.now();
   while (Date.now() - start < timeout) {

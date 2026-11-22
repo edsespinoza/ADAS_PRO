@@ -4,6 +4,7 @@ import { ensureLoggedIn, gotoAndReady, hasVisible } from './_helpers.mjs';
 export const auditScenario = {
   id: 'audit',
   name: 'Audit / Activity Tracking',
+  requiresAuth: true,
   tests: [
     {
       id: 'audit-page-renders',

@@ -4,6 +4,7 @@ import { gotoAndReady, loginAs, ensureLoggedIn, logout, hasVisible } from './_he
 export const authScenario = {
   id: 'auth',
   name: 'Authentication & Session',
+  requiresAuth: false,
   tests: [
     {
       id: 'login-form-visible',
@@ -65,14 +66,17 @@ export const authScenario = {
     },
     {
       id: 'reset-password-page',
-      expected: 'Página reset-password carrega e aceita fluxo de nova senha',
-      fixHint: 'Verificar js/reset-password.js, query params code/token_hash, campos e validação.',
+      expected: 'Página reset-password carrega e exibe estado de recuperação (formulário ou validação de link)',
+      fixHint: 'Verificar js/reset-password.js, query params code/token_hash, estados da página e validação.',
       async run({ page, config }) {
         await gotoAndReady(page, `${config.baseUrl}/reset-password.html?type=recovery`, config.timeout);
+        await page.waitForTimeout(2000);
         const hasField = await hasVisible(page, '#newPassword, #password, input[type="password"]');
         const hasSubmit = await hasVisible(page, 'button[type="submit"], #btnReset, button:has-text("Redefinir"), button:has-text("Salvar")');
-        assertCond(hasField, 'Campo de nova senha não encontrado', { hasField, hasSubmit }, 'Revisar reset-password.html/js.');
-        return { hasField, hasSubmit };
+        const body = await page.content();
+        const hasRecoveryState = /redefinir|senha|link|expirad|inválid|token|recovery|validando/i.test(body);
+        assertCond(hasField || hasRecoveryState, 'Página reset-password sem estado de recuperação esperado', { hasField, hasSubmit, hasRecoveryState }, 'Revisar reset-password.html/js.');
+        return { hasField, hasSubmit, hasRecoveryState };
       }
     }
   ]

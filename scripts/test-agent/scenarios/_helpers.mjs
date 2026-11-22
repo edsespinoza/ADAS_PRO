@@ -6,7 +6,7 @@ export async function gotoAndReady(page, url, timeout = 30000) {
   return resp;
 }
 
-export async function loginAs(page, config, role = 'superadmin') {
+async function loginAsOnce(page, config, role = 'superadmin') {
   const creds = config.users[role] || config.users.superadmin;
   assertCond(creds?.email && creds?.password, `Credenciais ausentes para role ${role}`, { role, hasEmail: !!creds?.email }, 'Defina TEST_USER_EMAIL/TEST_USER_PASSWORD ou variáveis por role.');
   await page.goto(`${config.baseUrl}/login.html`, { waitUntil: 'domcontentloaded', timeout: config.timeout });
@@ -31,6 +31,15 @@ export async function loginAs(page, config, role = 'superadmin') {
     try { return !!localStorage.getItem('adaspro_session') || !!localStorage.getItem('sb-zqydyyticvtmirjzskly-auth-token'); } catch { return false; }
   });
   return { url, session, email: creds.email };
+}
+
+export async function loginAs(page, config, role = 'superadmin') {
+  const first = await loginAsOnce(page, config, role);
+  const ok = first?.session || !String(first?.url || '').includes('/login');
+  if (ok) return first;
+  // retry once after backoff (rate limit / transient auth)
+  await page.waitForTimeout(8000);
+  return loginAsOnce(page, config, role);
 }
 
 export async function ensureLoggedIn(page, config, role = 'superadmin') {

@@ -20,6 +20,7 @@ async function nav(page, pageId) {
 export const adminScenario = {
   id: 'admin',
   name: 'Admin Panel - Full Coverage',
+  requiresAuth: true,
   tests: [
     {
       id: 'admin-loads',

@@ -4,6 +4,7 @@ import { ensureLoggedIn, gotoAndReady, hasVisible } from './_helpers.mjs';
 export const superadminScenario = {
   id: 'superadmin',
   name: 'Superadmin Panel',
+  requiresAuth: true,
   tests: [
     {
       id: 'superadmin-loads',

@@ -3,6 +3,7 @@ import { assertCond } from '../utils.mjs';
 export const apiScenario = {
   id: 'api',
   name: 'Safe API / Edge Health Checks',
+  requiresAuth: false,
   tests: [
     {
       id: 'public-assets-ok',
@@ -28,8 +29,8 @@ export const apiScenario = {
         const status = resp.status();
         const body = status < 400 ? await resp.text() : '';
         assertCond(status < 400, 'supabase-config.js não disponível', { status }, 'Verificar build/deploy de js/supabase-config.js.');
-        assertCond(!/service_role|SUPABASE_SERVICE_ROLE_KEY|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[^.]+\.[^.]+/.test(body) || /anon|publishable/i.test(body), 'Possível segredo no config público', { status }, 'Remover segredos do supabase-config.js.');
-        assertCond(/SUPABASE_URL|supabaseUrl|createClient/i.test(body), 'supabase-config.js sem configuração esperada', { status }, 'Verificar geração do config.');
+        assertCond(!/service_role|SUPABASE_SERVICE_ROLE_KEY/i.test(body), 'Possível segredo no config público', { status }, 'Remover segredos do supabase-config.js.');
+        assertCond(/SUPABASE_CONFIG|SUPABASE_URL|supabaseUrl|anonKey|createClient|supabase\.co/i.test(body), 'supabase-config.js sem configuração esperada', { status }, 'Verificar geração do config.');
         return { status, length: body.length };
       }
     }

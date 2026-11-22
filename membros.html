@@ -1179,6 +1179,7 @@
 <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
 
 <script>
+const _initialPage = new URLSearchParams(window.location.search).get('page');
 history.replaceState({}, document.title, window.location.pathname);
 /* ─── Delegation CSP — handlers dinâmicos (data-act) + listeners propriedade ─── */
 window.__acts = {
@@ -1401,7 +1402,7 @@ AUTH.init().then(() => {
 
   /* ─── Boletins publicados no painel editorial + deep-link ─── */
   renderBulletinsDynamic();
-  if (new URLSearchParams(window.location.search).get('page') === 'boletins') showPage('boletins');
+  if (_initialPage === 'boletins') showPage('boletins');
 
 }).catch(err => {
   const el = document.getElementById('authLoadingMsg');

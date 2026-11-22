@@ -42,7 +42,7 @@ function pushEvent(type, text) {
 }
 
 async function runScenario(browser, scenario, storageState, authAvailable) {
-  const ctxOpts = { viewport: { width: 1366, height: 900 }, ignoreHTTPSErrors: false };
+  const ctxOpts = { viewport: { width: 1366, height: 900 }, ignoreHTTPSErrors: false, serviceWorkers: 'block' };
   if (storageState) ctxOpts.storageState = storageState;
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
@@ -124,7 +124,7 @@ async function main() {
       } catch (e) { logger.log('AUTH cache read failed', { message: e?.message }); }
 
       if (!authAvailable) {
-        const preCtx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+        const preCtx = await browser.newContext({ viewport: { width: 1366, height: 900 }, serviceWorkers: 'block' });
         const prePage = await preCtx.newPage();
         try {
           logger.log('PRELOGIN start');

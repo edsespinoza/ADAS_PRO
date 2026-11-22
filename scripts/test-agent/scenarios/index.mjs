@@ -6,6 +6,7 @@ import { membrosScenario } from './membros.mjs';
 import { auditScenario } from './audit.mjs';
 import { apiScenario } from './api.mjs';
 import { responsiveScenario } from './responsive.mjs';
+import { exploratoryScenario } from './exploratory.mjs';
 
 export const allScenarios = [
   smokeScenario,
@@ -16,4 +17,5 @@ export const allScenarios = [
   auditScenario,
   apiScenario,
   responsiveScenario,
+  exploratoryScenario,
 ];

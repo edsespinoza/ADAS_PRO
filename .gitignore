@@ -43,3 +43,6 @@ SECURITY_TRENDS_2026.md
 .env.docker.local
 .env.prod
 .env.production
+
+# System test agent reports
+reports/system-test-agent/

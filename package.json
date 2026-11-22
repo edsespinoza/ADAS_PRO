@@ -7,9 +7,13 @@
     "dev": "node scripts/build-config.js --dev && node scripts/sri-inject.js && npx serve .",
     "security": "node scripts/security-audit.js",
     "security:db": "bash scripts/security-audit-db.sh",
-    "test": "node --test tests/"
+    "test": "node --test tests/",
+    "test:agent": "node scripts/test-agent/runner.mjs",
+    "test:agent:legacy": "node scripts/system-test-agent.mjs",
+    "test:agent:headed": "TEST_HEADLESS=false node scripts/test-agent/runner.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "deno": "^2.9.6",
     "dotenv": "^16.4.5",
     "jsdom": "^29.1.1",

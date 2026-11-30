@@ -27,6 +27,9 @@ serve((req) =>
         method: 'POST',
         headers: { 'Authorization': `Bearer ${RESEND_KEY}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        // B17: sem teto, um hang da Resend manteria o isolate ocupado até o
+        // timeout da plataforma — 10s é folgado p/ uma API de e-mail.
+        signal: AbortSignal.timeout(10_000),
       }),
   })
 );

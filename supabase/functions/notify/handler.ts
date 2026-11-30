@@ -3,6 +3,8 @@
 // A entrada (serve/createClient/Deno.env/fetch) fica em index.ts; esta lógica
 // é testável sem importar módulos remotos nem o runtime Deno.
 
+import { readJsonBodyStrict } from '../_shared/body.ts';
+
 const ALLOWED_ROLES = ['gestor', 'admin', 'superadmin'];
 const MAX_BODY_BYTES = 65536;
 
@@ -10,7 +12,7 @@ function corsHeadersFor(siteUrl: string) {
   return {
     'Access-Control-Allow-Origin':  siteUrl || 'https://adaspro.com.br',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'authorization, content-type',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   };
 }
 
@@ -69,7 +71,7 @@ export function buildMessage(
     return {
       ok: true,
       to: ctx.adminEmail,
-      subject: `[ADAS PRO] Novo cadastro pendente — ${esc(data.userName)}`,
+      subject: `[ADAS PRO] Novo cadastro pendente — ${subj(data.userName)}`,
       html: templateNewUser(data, ctx.siteUrl),
     };
 
@@ -89,10 +91,19 @@ export function buildMessage(
     if (!emailRegex.test(data.userEmail.trim())) return { ok: false, status: 400, error: 'Formato de e-mail inválido.' };
     if (!data.ticketTitle || typeof data.ticketTitle !== 'string') return { ok: false, status: 400, error: 'ticketTitle obrigatório.' };
     if (!data.message || typeof data.message !== 'string') return { ok: false, status: 400, error: 'message obrigatório.' };
+    // M9: `ticketId` é interpolado NO HTML do e-mail sem passar por esc() em
+    // nenhum outro ponto — aceitar qualquer string permitiria que um staff
+    // injetasse HTML/phishing em e-mail para o membro (remetente confiável).
+    // Só dígitos passam; qualquer outro valor → 400.
+    if (data.ticketId !== undefined && data.ticketId !== null && data.ticketId !== '') {
+      if (!/^\d{1,10}$/.test(String(data.ticketId).trim())) {
+        return { ok: false, status: 400, error: 'ticketId inválido.' };
+      }
+    }
     return {
       ok: true,
       to: data.userEmail.trim().toLowerCase(),
-      subject: `[ADAS PRO] Resposta no suporte — ${esc(data.ticketTitle)}`,
+      subject: `[ADAS PRO] Resposta no suporte — ${subj(data.ticketTitle)}`,
       html: templateTicketReply(data, ctx.siteUrl),
     };
 
@@ -106,7 +117,7 @@ export function buildMessage(
     return {
       ok: true,
       to: ctx.adminEmail,
-      subject: `[ADAS PRO] Novo lead — ${esc(data.leadName)}`,
+      subject: `[ADAS PRO] Novo lead — ${subj(data.leadName)}`,
       html: templateNewLead(data, ctx.siteUrl),
     };
   }
@@ -199,18 +210,18 @@ export async function handler(req: Request, deps: NotifyDeps): Promise<Response>
   }
 
   try {
-    // B3: teto real no stream — `content-length` é forjável (chunked) e o
-    // `req.json()` original lia o corpo inteiro em memória antes de validar.
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) return json({ error: 'Payload muito grande.' }, 413);
+    // B3/M11: teto real no STREAM — `content-length` é forjável (chunked) e
+    // `req.text()` lia o corpo inteiro em memória antes de validar.
+    const read = await readJsonBodyStrict(req, MAX_BODY_BYTES);
+    if (!read.ok) {
+      return read.reason === 'too_large'
+        ? json({ error: 'Payload muito grande.' }, 413)
+        : json({ error: 'JSON inválido.' }, 400);
+    }
 
     // B5: JSON inválido é erro do CLIENTE (400) — antes caía no catch externo
     // e respondia 500 "Erro interno do servidor".
-    let payload: any = null;
-    if (raw.trim()) {
-      try { payload = JSON.parse(raw); }
-      catch { return json({ error: 'JSON inválido.' }, 400); }
-    }
+    const payload = read.data as Record<string, any> | null;
     const { event, data } = payload ?? {};
     if (!event || !data || typeof data !== 'object') return json({ error: 'Payload inválido: event e data obrigatórios.' }, 400);
 
@@ -261,6 +272,15 @@ function esc(s: string) {
   return String(s || '').replace(/[<>&"']/g, c =>
     ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#x27;' }[c] || c)
   );
+}
+
+/**
+ * Escapa e normaliza um valor usado em ASSUNTO de e-mail: além do escape de
+ * HTML, remove CR/LF — `\r\nBcc: …` num campo de subject é injeção de header
+ * (B12), que qualquer dobra/normalização do provedor tornaria operacional.
+ */
+function subj(s: string) {
+  return esc(s).replace(/[\r\n]+/g, ' ');
 }
 
 // ─── Utilidades ───────────────────────────────────────────────────────────────
@@ -554,7 +574,10 @@ function templateUserApproved(data: Record<string, any>, siteUrl: string) {
 // Acento: #00B4D8 (tech cyan) — tom técnico/comunicação
 
 function templateTicketReply(data: Record<string, any>, siteUrl: string) {
-  const ticketId = data.ticketId ? `TKT-${String(data.ticketId).padStart(3, '0')}` : 'TKT';
+  // M9: mesmo com a validação em buildMessage, o template só formata dígitos —
+  // qualquer outro valor vira 'TKT' genérico (defesa em profundidade).
+  const rawTid = data.ticketId === undefined || data.ticketId === null ? '' : String(data.ticketId).trim();
+  const ticketId = /^\d{1,10}$/.test(rawTid) ? `TKT-${rawTid.padStart(3, '0')}` : 'TKT';
 
   const body = `
     <!-- Título -->

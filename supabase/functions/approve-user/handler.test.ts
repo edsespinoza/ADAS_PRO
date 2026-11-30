@@ -24,6 +24,8 @@ interface Overrides {
   targetEmail?: string;
   targetName?: string;
   notifyError?: string | null;
+  /** Simula falha no ban/unban GoTrue (updateUserById). */
+  banError?: string | null;
 }
 
 interface FakeState {
@@ -35,13 +37,15 @@ interface FakeState {
   apiKeyUpdates: Array<{ user_id: unknown; active: unknown }>;
   /** Chamadas feitas a deps.notify (evento + payload). */
   notifyCalls: Array<{ event: string; data: Record<string, unknown> }>;
+  /** Chamadas a auth.admin.updateUserById (B15 — ban/unban GoTrue no block/unblock). */
+  updateUserByIdCalls: Array<{ uid: string; attributes: Record<string, unknown> }>;
 }
 
 function makeDeps(overrides: Overrides = {}) {
   const caller = overrides.caller ?? { id: 'caller-1', role: 'superadmin', status: 'active' };
   const state: FakeState = {
     createdAuthUsers: [], usersRows: [], auditLogs: [], lastUpdate: null, apiKeyUpdates: [],
-    notifyCalls: [],
+    notifyCalls: [], updateUserByIdCalls: [],
   };
 
   const dep: ApproveUserDeps = {
@@ -77,6 +81,10 @@ function makeDeps(overrides: Overrides = {}) {
             return { data: { user: { id: 'new-user-1' } }, error: null };
           },
           deleteUser: async () => ({ error: null }),
+          updateUserById: async (uid: string, attributes: Record<string, unknown>) => {
+            state.updateUserByIdCalls.push({ uid, attributes });
+            return overrides.banError ? { error: { message: overrides.banError } } : { error: null };
+          },
         },
       },
       from: (table: string) => {
@@ -254,7 +262,7 @@ Deno.test('create com erro no auth.admin.createUser retorna 500', async () => {
     deps
   );
   assertEquals(res.status, 500);
-  assertEquals(await res.json(), { error: 'falha ao criar' });
+  assertEquals(await res.json(), { error: 'Erro ao criar usuário.' });
 });
 
 Deno.test('create com erro no insert exclui o usuário do auth e retorna 500', async () => {
@@ -535,4 +543,71 @@ Deno.test('#112: block/update não disparam notify user_approved', async () => {
   await handler(post({ action: 'block', targetId: 't-1' }), deps);
   await handler(post({ action: 'update', targetId: 't-1', updates: { name: 'Novo Nome' } }), deps);
   assertEquals(state.notifyCalls.length, 0);
+});
+
+/* ─── Rodada 2 da auditoria #114 — B9 (mensagens) / B10 (tipos) / B15 (sessões) ─── */
+
+Deno.test('B9: e-mail duplicado → 409 com mensagem amigável (não vaza a do GoTrue)', async () => {
+  const { deps } = makeDeps({ createUserError: 'User already exists' });
+  const res = await handler(
+    post({ action: 'create', email: 'x@adaspro.com.br', password: 'Str0ng!Pass', name: 'X' }),
+    deps,
+  );
+  assertEquals(res.status, 409);
+  assertEquals(await res.json(), { error: 'Já existe uma conta com este e-mail.' });
+});
+
+Deno.test('B9: erro interno do insert → 500 com mensagem genérica (não reflete a constraint)', async () => {
+  const { deps } = makeDeps({ usersInsertError: 'constraint violada' });
+  const res = await handler(
+    post({ action: 'create', email: 'x@adaspro.com.br', password: 'Str0ng!Pass', name: 'X' }),
+    deps,
+  );
+  assertEquals(res.status, 500);
+  assertEquals(await res.json(), { error: 'Erro ao salvar usuário.' });
+});
+
+Deno.test('B10: updates que não é objeto → 400 (não vira update vazio nem erro cru do PostgREST)', async () => {
+  const { deps } = makeDeps({ target: { id: 't-1', role: 'membro' } });
+  for (const updates of ['abc', ['role'], 42]) {
+    const res = await handler(post({ action: 'update', targetId: 't-1', updates }), deps);
+    assertEquals(res.status, 400, JSON.stringify(updates));
+    assertEquals(await res.json(), { error: 'updates deve ser um objeto.' });
+  }
+});
+
+Deno.test('B10: create com permissions acima de 50 → 400 (mesmo teto do update)', async () => {
+  const { deps } = makeDeps();
+  const permissions = Array.from({ length: 51 }, (_, i) => `cat-${i}`);
+  const res = await handler(
+    post({ action: 'create', email: 'x@adaspro.com.br', password: 'Str0ng!Pass', name: 'X', permissions }),
+    deps,
+  );
+  assertEquals(res.status, 400);
+  assertEquals((await res.json()).error, 'permissions excede o limite de 50 itens.');
+});
+
+Deno.test('B15: block bane o usuário no GoTrue Auth (revoga refresh/novos logins)', async () => {
+  const { deps, state } = makeDeps({ target: { id: 't-1', role: 'membro' } });
+  const res = await handler(post({ action: 'block', targetId: 't-1' }), deps);
+  assertEquals(res.status, 200);
+  assertEquals(state.updateUserByIdCalls, [{ uid: 't-1', attributes: { ban_duration: '876600h' } }]);
+});
+
+Deno.test('B15: falha no ban do GoTrue não desfaz o block (só registra)', async () => {
+  const { deps, state } = makeDeps({
+    target: { id: 't-1', role: 'membro' },
+    banError: 'sessions down',
+  });
+  const res = await handler(post({ action: 'block', targetId: 't-1' }), deps);
+  assertEquals(res.status, 200);
+  assertEquals(state.lastUpdate, { status: 'blocked' });
+  assertEquals(state.updateUserByIdCalls.length, 1);
+});
+
+Deno.test('B15: unblock remove o ban do GoTrue (reativação completa)', async () => {
+  const { deps, state } = makeDeps({ target: { id: 't-1', role: 'membro' } });
+  const res = await handler(post({ action: 'unblock', targetId: 't-1' }), deps);
+  assertEquals(res.status, 200);
+  assertEquals(state.updateUserByIdCalls, [{ uid: 't-1', attributes: { ban_duration: 'none' } }]);
 });

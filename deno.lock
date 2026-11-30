@@ -41,6 +41,7 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
+        "npm:@playwright/test@^1.65.1",
         "npm:deno@^2.9.6",
         "npm:dotenv@^16.4.5",
         "npm:jsdom@^29.1.1",

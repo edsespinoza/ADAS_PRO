@@ -8,11 +8,12 @@
 // DEFAULT_CONTENT em js/auth.js + deploy das duas funções.
 
 import { CONTENT_MAP as CONTENT_CATALOG } from '../_shared/content-map.ts';
+import { readJsonBodyStrict } from '../_shared/body.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin':  'https://adaspro.com.br',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
 const CONTENT_MAP = CONTENT_CATALOG;
@@ -114,22 +115,14 @@ export async function handler(req: Request, deps: DownloadUrlDeps): Promise<Resp
     if (minR.data > RATE_MIN_LIMIT) return json({ error: 'Muitas requisições. Aguarde 1 minuto.' }, 429);
     if (dayR.data > RATE_DAY_LIMIT) return json({ error: 'Limite diário de downloads atingido.' }, 429);
 
-    /* ─── 3. Body (teto real no stream — o content-length sozinho não basta) ─── */
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) return json({ error: 'Payload muito grande.' }, 413);
-    let body: Record<string, unknown> = {};
-    if (raw.trim()) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        // Antes caía no catch genérico e respondia 500 para erro do CLIENTE.
-        return json({ error: 'JSON inválido.' }, 400);
-      }
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        body = parsed as Record<string, unknown>;
-      }
+    /* ─── 3. Body (M11: teto real no STREAM — o content-length sozinho não basta) ─── */
+    const read = await readJsonBodyStrict(req, MAX_BODY_BYTES);
+    if (!read.ok) {
+      return read.reason === 'too_large'
+        ? json({ error: 'Payload muito grande.' }, 413)
+        : json({ error: 'JSON inválido.' }, 400);
     }
+    const body = read.data;
     const contentId = body.contentId;
     if (!contentId || typeof contentId !== 'string') return json({ error: 'contentId obrigatório.' }, 400);
     if (contentId.length > 64) return json({ error: 'contentId inválido.' }, 400);
@@ -170,11 +163,18 @@ export async function handler(req: Request, deps: DownloadUrlDeps): Promise<Resp
     }
 
     // Módulo desativado ou com nível mínimo (staff sempre passa).
-    const { data: settingsData } = await supabaseAdmin
+    // B14: descartar o `error` da consulta fazia o check de módulo ser
+    // silenciosamente PULADO quando settings falha (fail-open) — contra a
+    // postura fail-closed do resto. Falhou → nega serviço, não ignora.
+    const { data: settingsData, error: settingsErr } = await supabaseAdmin
       .from('settings')
       .select('value')
       .eq('key', 'app')
       .maybeSingle();
+    if (settingsErr) {
+      console.error('[get-download-url] settings indisponível:', settingsErr.message);
+      return json({ error: 'Serviço temporariamente indisponível. Tente novamente.' }, 503);
+    }
     const mod = settingsData?.value?.moduleAccess?.[content.cat];
     if (mod && mod.enabled === false && !isStaff) return json({ error: 'Este módulo está desativado.' }, 403);
     if (mod && mod.minLevel && !isStaff) {

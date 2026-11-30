@@ -401,3 +401,82 @@ Deno.test('__testing expõe gate e limite de payload', () => {
   assertEquals(__testing.ALLOWED_ROLES, ['gestor', 'admin', 'superadmin']);
   assertEquals(__testing.MAX_BODY_BYTES, 65536);
 });
+
+/* ─── M9 — ticketId (único campo interpolado sem esc) ─── */
+
+Deno.test('M9: ticket_reply com ticketId não-numérico → 400 (sem HTML injetável)', () => {
+  const r = buildMessage(
+    'ticket_reply',
+    {
+      userEmail: 'a@b.com', ticketTitle: 'T', message: 'M',
+      ticketId: '<img src=x onerror=alert(1)>',
+    },
+    { adminEmail: ADMIN, siteUrl: SITE },
+  );
+  assertEquals(r, { ok: false, status: 400, error: 'ticketId inválido.' });
+});
+
+Deno.test('M9: ticket_reply com ticketId não-numérico → 400 também no handler', async () => {
+  const { deps } = makeDeps();
+  const res = await handler(
+    req({
+      auth: 'Bearer x',
+      body: {
+        event: 'ticket_reply',
+        data: { userEmail: 'a@b.com', ticketTitle: 'T', message: 'M', ticketId: 'TKT-001"><script>' },
+      },
+    }),
+    deps,
+  );
+  assertEquals(res.status, 400);
+  assertEquals((await body(res)).error, 'ticketId inválido.');
+});
+
+Deno.test('M9: ticketId numérico é formatado como TKT-NNN (padStart 3)', () => {
+  const r = buildMessage(
+    'ticket_reply',
+    { userEmail: 'a@b.com', ticketTitle: 'T', message: 'M', ticketId: '42' },
+    { adminEmail: ADMIN, siteUrl: SITE },
+  );
+  assertEquals(r.ok, true);
+  if (r.ok) assertStringIncludes(r.html, 'TKT-042');
+});
+
+Deno.test('M9: ticketId ausente → rótulo genérico no HTML', () => {
+  const r = buildMessage(
+    'ticket_reply',
+    { userEmail: 'a@b.com', ticketTitle: 'T', message: 'M' },
+    { adminEmail: ADMIN, siteUrl: SITE },
+  );
+  assertEquals(r.ok, true);
+  if (r.ok) {
+    assertEquals(r.html.includes('TKT-undefined'), false);
+    assertEquals(r.html.includes('TKT-null'), false);
+  }
+});
+
+/* ─── B12 — CR/LF em subject (injeção de header) ─── */
+
+Deno.test('B12: subject de new_user remove CR/LF (injeção de header)', () => {
+  const r = buildMessage(
+    'new_user',
+    { userName: 'Ana\r\nBcc: evil@x.com', userEmail: 'ana@x.com' },
+    { adminEmail: ADMIN, siteUrl: SITE },
+  );
+  assertEquals(r.ok, true);
+  if (r.ok) {
+    assertEquals(r.subject.includes('\r'), false);
+    assertEquals(r.subject.includes('\n'), false);
+    assertStringIncludes(r.subject, 'Novo cadastro pendente');
+  }
+});
+
+Deno.test('B12: subject de ticket_reply remove CR/LF do título', () => {
+  const r = buildMessage(
+    'ticket_reply',
+    { userEmail: 'a@b.com', ticketTitle: 'Erro ACC\r\nCc: evil@x.com', message: 'M' },
+    { adminEmail: ADMIN, siteUrl: SITE },
+  );
+  assertEquals(r.ok, true);
+  if (r.ok) assertEquals(r.subject.includes('\n'), false);
+});

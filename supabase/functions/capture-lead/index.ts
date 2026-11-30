@@ -4,15 +4,22 @@
 //
 // Deploy: supabase functions deploy capture-lead --no-verify-jwt
 // Env vars: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SITE_URL (CORS),
-//           LEAD_IP_SALT (hash de IP — LGPD), RESEND_API_KEY + ADMIN_EMAIL (aviso opcional)
+//           LEAD_IP_SALT (hash de IP/e-mail — LGPD; opcional — vira fallback
+//           do service key, que nunca sai do servidor), RESEND_API_KEY +
+//           ADMIN_EMAIL (aviso opcional)
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.0';
+import { readJsonBodyStrict } from '../_shared/body.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const SITE_URL     = Deno.env.get('SITE_URL') || 'https://adaspro.com.br';
-const IP_SALT      = Deno.env.get('LEAD_IP_SALT') || 'adaspro-lead-salt-dev';
+// B7/B8: o e-mail do lead também é hasheado ANTES de virar chave de rate limit
+// (mesma razão do IP: `lead:email:<hash>` vaza em qualquer dump). O fallback
+// deixou de ser a constante pública 'adaspro-lead-salt-dev' — agora é o
+// service key (segredo só-de-servidor); sem NENHUM sal, falha fechada (503).
+const HASH_SALT    = Deno.env.get('LEAD_IP_SALT') || SERVICE_KEY || '';
 const RESEND_KEY   = Deno.env.get('RESEND_API_KEY');
 const ADMIN_EMAIL  = Deno.env.get('ADMIN_EMAIL') || 'superadmin@adaspro.com.br';
 
@@ -39,13 +46,16 @@ serve(async (req) => {
   }
 
   let body: Record<string, unknown>;
-  try {
-    const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) return json({ error: 'Payload muito grande.' }, 413, origin);
-    body = JSON.parse(raw);
-    if (!body || typeof body !== 'object') throw new Error('not an object');
-  } catch {
-    return json({ error: 'JSON inválido.' }, 400, origin);
+  {
+    // M11: teto real no STREAM — `req.text()` lia o corpo inteiro em memória
+    // (e media UTF-16, não bytes) antes de qualquer validação.
+    const read = await readJsonBodyStrict(req, MAX_BODY_BYTES);
+    if (!read.ok) {
+      return read.reason === 'too_large'
+        ? json({ error: 'Payload muito grande.' }, 413, origin)
+        : json({ error: 'JSON inválido.' }, 400, origin);
+    }
+    body = read.data;
   }
 
   // Honeypot — bots preenchem; descarta silenciosamente com 200.
@@ -74,8 +84,14 @@ serve(async (req) => {
   const xffParts = (req.headers.get('x-forwarded-for') || '')
     .split(',').map(s => s.trim()).filter(Boolean);
   const ip = xffParts.length ? xffParts[xffParts.length - 1] : 'unknown';
-  const ipHash    = await sha256Hex(`${IP_SALT}:${ip}`);
-  const emailHash = await sha256Hex(email);
+  // B7: IP e e-mail usam o MESMO sal — dump de `rate_limits` não permite
+  // dicionário de e-mails (PII/LGPD).
+  if (!HASH_SALT) {
+    console.error('[capture-lead] LEAD_IP_SALT/service key ausente (fail-closed)');
+    return json({ error: 'Serviço temporariamente indisponível. Tente novamente em instantes.' }, 503, origin);
+  }
+  const ipHash    = await sha256Hex(`${HASH_SALT}:${ip}`);
+  const emailHash = await sha256Hex(`${HASH_SALT}:${email}`);
 
   const admin = createClient(SUPABASE_URL, SERVICE_KEY);
   const now = Date.now();
@@ -257,9 +273,12 @@ async function sendAdminEmail(lead: {
         from: 'ADAS PRO <noreply@adaspro.com.br>',
         to: ADMIN_EMAIL,
         reply_to: lead.email,
-        subject: `[ADAS PRO] Novo lead — ${lead.name}`,
+        // B12: CR/LF no nome viraria injeção de header de e-mail.
+        subject: `[ADAS PRO] Novo lead — ${lead.name.replace(/[\r\n]+/g, ' ')}`,
         html,
       }),
+      // B17: hang da Resend não pode prender o isolamento (é best-effort).
+      signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) console.error('[capture-lead] resend error:', await res.text());
   } catch (e) {

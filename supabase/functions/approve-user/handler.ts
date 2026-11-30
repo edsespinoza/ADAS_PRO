@@ -3,10 +3,12 @@
 // A entrada (serve/createClient/Deno.env) fica em index.ts; esta lógica é
 // testável sem importar módulos remotos nem o runtime Deno.
 
+import { readJsonBodyStrict } from '../_shared/body.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin':  'https://adaspro.com.br',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'authorization, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
 // Paridade com public.role_level / public.can_manage_role do RLS:
@@ -44,6 +46,14 @@ export interface ApproveUserDeps {
           error: { message: string } | null;
         }>;
         deleteUser(id: string): Promise<{ error: { message: string } | null }>;
+        /**
+         * B15: revoga sessões/refresh tokens no Supabase Auth ao bloquear.
+         * Usamos ban_duration via GoTrue Admin API (suportado em supabase-js v2):
+         * impede refresh e novos logins no nível Auth; access tokens existentes
+         * expiram naturalmente (curta duração). No unblock, ban_duration='none'.
+         * Opcional para fakes antigos; o client real sempre fornece.
+         */
+        updateUserById?(uid: string, attributes: Record<string, unknown>): Promise<{ error: { message: string } | null }>;
       };
     };
     from(table: string): any;
@@ -116,17 +126,15 @@ export async function handler(req: Request, deps: ApproveUserDeps): Promise<Resp
       return json({ error: 'Muitas requisições. Aguarde 1 minuto.' }, 429);
     }
 
-    // 3. Executar ação — B3: teto real no stream (o content-length sozinho é
-    // forjável via chunked) e B5: JSON inválido vira 400, não 500.
-    const raw = await req.text();
-    if (raw.length > 65536) return json({ error: 'Payload muito grande.' }, 413);
-    let body: any = {};
-    if (raw.trim()) {
-      let parsed: unknown;
-      try { parsed = JSON.parse(raw); }
-      catch { return json({ error: 'JSON inválido.' }, 400); }
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) body = parsed;
+    // 3. Executar a ação — M11/B3: teto real no STREAM (o content-length sozinho
+    // é forjável via chunked) e B5: JSON inválido vira 400, não 500.
+    const read = await readJsonBodyStrict(req, 65536);
+    if (!read.ok) {
+      return read.reason === 'too_large'
+        ? json({ error: 'Payload muito grande.' }, 413)
+        : json({ error: 'JSON inválido.' }, 400);
     }
+    const body: any = read.data;
     const { action, targetId, updates } = body;
 
     const VALID_ACTIONS = ['approve', 'block', 'unblock', 'update', 'delete', 'create'];
@@ -167,6 +175,10 @@ export async function handler(req: Request, deps: ApproveUserDeps): Promise<Resp
       if (permissions !== undefined && permissions !== null) {
         if (!Array.isArray(permissions) || permissions.some((p: unknown) => typeof p !== 'string'))
           return json({ error: 'permissions deve ser uma lista de strings.' }, 400);
+        // Mesmo teto do path update — criar conta com 10k permissões é payload
+        // para poluir a coluna sem passar pela checagem do update.
+        if (permissions.length > 50)
+          return json({ error: 'permissions excede o limite de 50 itens.' }, 400);
       }
       if (newRole !== undefined && newRole !== null && newRole !== '' && !['membro', 'gestor', 'admin', 'superadmin'].includes(newRole as string))
         return json({ error: 'Role inválido.' }, 400);
@@ -184,7 +196,16 @@ export async function handler(req: Request, deps: ApproveUserDeps): Promise<Resp
         password,
         email_confirm: true,
       });
-      if (authError || !authData?.user) return json({ error: authError?.message || 'Erro ao criar usuário.' }, 500);
+      if (authError || !authData?.user) {
+        // B9: mensagens internas do GoTrue/Postgres não vão ao cliente
+        // ("User already exists" enumera e-mails; constraints vazam schema).
+        console.error('[approve-user] createUser falhou:', authError?.message || 'sem usuário');
+        const dup = !!authError && /already exists/i.test(authError.message);
+        return json(
+          { error: dup ? 'Já existe uma conta com este e-mail.' : 'Erro ao criar usuário.' },
+          dup ? 409 : 500
+        );
+      }
       const newId = authData.user.id;
       const { error: insertError } = await supabaseAdmin.from('users').insert({
         id: newId,
@@ -203,7 +224,8 @@ export async function handler(req: Request, deps: ApproveUserDeps): Promise<Resp
 
       if (insertError) {
         await supabaseAdmin.auth.admin.deleteUser(newId);
-        return json({ error: insertError.message }, 500);
+        console.error('[approve-user] insert users falhou:', insertError.message);
+        return json({ error: 'Erro ao salvar usuário.' }, 500);
       }
 
       const { error: createLogErr } = await supabaseAdmin.from('audit_logs').insert({
@@ -249,18 +271,44 @@ export async function handler(req: Request, deps: ApproveUserDeps): Promise<Resp
       const { error: keyErr } = await supabaseAdmin
         .from('api_keys').update({ active: false }).eq('user_id', targetId).eq('active', true);
       if (keyErr) console.error('[approve-user] revogação de api_keys falhou:', keyErr.message);
+      // B15: revoga sessões/refresh no Supabase Auth. Sem isto, o refresh token
+      // da conta bloqueada continua válido. ban_duration é suportado pela GoTrue
+      // Admin API (updateUserById) e impede refresh/novos logins no nível Auth;
+      // access tokens JWT existentes expiram naturalmente. Falha não desfaz o
+      // block — fica registrada.
+      try {
+        const ban = await supabaseAdmin.auth.admin.updateUserById?.(targetId, { ban_duration: '876600h' });
+        if (ban?.error) console.error('[approve-user] revogação de sessões falhou:', ban.error.message);
+      } catch (e) {
+        console.error('[approve-user] revogação de sessões exceção:', e instanceof Error ? e.message : 'unknown');
+      }
     } else if (action === 'unblock') {
       result = await supabaseAdmin.from('users').update({ status: 'active' }).eq('id', targetId);
+      // B15: remove o ban no GoTrue Auth aplicado no block. Falha não desfaz o
+      // unblock no DB — fica registrada (admin pode retentar).
+      try {
+        const unban = await supabaseAdmin.auth.admin.updateUserById?.(targetId, { ban_duration: 'none' });
+        if (unban?.error) console.error('[approve-user] remoção de ban falhou:', unban.error.message);
+      } catch (e) {
+        console.error('[approve-user] remoção de ban exceção:', e instanceof Error ? e.message : 'unknown');
+      }
     } else if (action === 'delete') {
       // Remove também do Supabase Auth — senão a credencial continua válida
       // e o e-mail fica "preso" (impede recadastro com o mesmo e-mail).
       // "User not found" é tratado como sucesso (idempotente).
       const { error: authDelErr } = await supabaseAdmin.auth.admin.deleteUser(targetId);
       if (authDelErr && !/not found/i.test(authDelErr.message)) {
-        return json({ error: `Falha ao excluir credenciais: ${authDelErr.message}` }, 500);
+        console.error('[approve-user] deleteUser falhou:', authDelErr.message);
+        return json({ error: 'Erro ao excluir credenciais.' }, 500);
       }
       result = await supabaseAdmin.from('users').delete().eq('id', targetId);
     } else if (action === 'update' && updates) {
+      // B10: precisa ser um objeto — `updates: "abc"` passaria por Object.keys
+      // (índices numéricos), viraria update vazio e o erro cru do PostgREST
+      // seria refletido (encadeava com o B9).
+      if (typeof updates !== 'object' || Array.isArray(updates)) {
+        return json({ error: 'updates deve ser um objeto.' }, 400);
+      }
       // Whitelist de campos — impede escrita de campos críticos (id, email, passwordHash, createdAt...)
       const safe: Record<string, unknown> = {};
       for (const k of Object.keys(updates)) {
@@ -331,7 +379,10 @@ export async function handler(req: Request, deps: ApproveUserDeps): Promise<Resp
       return json({ error: 'Ação inválida.' }, 400);
     }
 
-    if (result?.error) return json({ error: result.error.message }, 500);
+    if (result?.error) {
+      console.error('[approve-user] ação falhou:', action, result.error.message);
+      return json({ error: 'Erro ao aplicar alterações.' }, 500);
+    }
 
     // 4. Log de auditoria
     const { error: logErr } = await supabaseAdmin.from('audit_logs').insert({

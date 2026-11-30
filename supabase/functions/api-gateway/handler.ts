@@ -4,6 +4,7 @@
 // testável sem importar módulos remotos nem o runtime Deno.
 
 import { CONTENT_MAP as CONTENT_CATALOG, type ContentEntry } from '../_shared/content-map.ts';
+import { readJsonBodyStrict } from '../_shared/body.ts';
 
 const ALLOWED_ORIGINS = ['https://adaspro.com.br'];
 
@@ -24,7 +25,7 @@ export const RATE_WINDOW_MS = 60_000;
 /** Payload máximo aceito no body (evita DoS de memória via req.json()). */
 const MAX_BODY_BYTES = 32 * 1024;
 
-const STAFF_ROLES = ['admin', 'gestor', 'superadmin'];
+export const STAFF_ROLES = ['admin', 'gestor', 'superadmin'];
 
 export function windowStart(nowMs: number): string {
   return new Date(Math.floor(nowMs / RATE_WINDOW_MS) * RATE_WINDOW_MS).toISOString();
@@ -297,44 +298,12 @@ export async function readJsonBody(
   req: Request,
   maxBytes: number = MAX_BODY_BYTES,
 ): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; tooLarge: true; data: Record<string, unknown> }> {
-  if (bodyTooLarge(req)) return { ok: false, tooLarge: true, data: {} };
-  if (!req.body) return { ok: true, data: {} };
-
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        return { ok: false, tooLarge: true, data: {} };
-      }
-      chunks.push(value);
-    }
-  } catch {
-    return { ok: true, data: {} };
-  }
-
-  const raw = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    raw.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-
-  try {
-    const parsed = JSON.parse(new TextDecoder().decode(raw));
-    // Só objetos são aceitos — arrays e primitivos não têm chave de ação.
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return { ok: true, data: parsed as Record<string, unknown> };
-    }
-  } catch { /* JSON inválido → body vazio, o action check rejeita depois */ }
-
+  const r = await readJsonBodyStrict(req, maxBytes);
+  if (r.ok) return { ok: true, data: r.data };
+  if (r.reason === 'too_large') return { ok: false, tooLarge: true, data: {} };
+  // Contrato do gateway: JSON inválido/array/primitivo vira corpo VAZIO e o
+  // routing responde 400 (ação desconhecida/parâmetros ausentes) — diferente
+  // das demais funções, que respondem "JSON inválido." diretamente.
   return { ok: true, data: {} };
 }
 

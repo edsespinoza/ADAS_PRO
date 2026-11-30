@@ -25,6 +25,8 @@ const deps: ApproveUserDeps = {
       method: 'POST',
       headers: { Authorization: authHeader, 'Content-Type': 'application/json' },
       body: JSON.stringify({ event, data }),
+      // B17: a aprovação não pode ficar presa esperando o notify responder.
+      signal: AbortSignal.timeout(10_000),
     });
     return res.ok;
   },

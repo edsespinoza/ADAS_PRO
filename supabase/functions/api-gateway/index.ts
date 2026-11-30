@@ -11,6 +11,7 @@ import {
   bodyTooLarge, checkRateLimit, evaluateAccess, isValidContentId, paginate,
   readJsonBody,
   requireMfa, rateLimitBuckets, sha256Hex, validateApiKey, validateJwt,
+  STAFF_ROLES,
   type ApiKeyDeps, type GatewayDeps, type JwtDeps,
 } from './handler.ts';
 
@@ -252,8 +253,14 @@ serve(async (req) => {
         const item = CONTENT_MAP[id];
         if (!item) return json({ ok:false, error:'Material não encontrado.', code:'NOT_FOUND' }, 404, origin);
 
-        const { data: settingsData } = await adminClient()
+        // B14: descartar o `error` pulava silenciosamente as checagens de
+        // módulo quando `settings` falha (fail-open) → agora 503, como o resto.
+        const { data: settingsData, error: settingsErr } = await adminClient()
           .from('settings').select('value').eq('key', 'app').maybeSingle();
+        if (settingsErr) {
+          console.error('[api-gateway] settings indisponível:', settingsErr.message);
+          return json({ ok:false, error:'Serviço temporariamente indisponível. Tente novamente.', code:'SETTINGS_UNAVAILABLE' }, 503, origin);
+        }
         const mod = settingsData?.value?.moduleAccess?.[item.cat] ?? null;
 
         const decision = evaluateAccess(item, owner, { needFile: true, moduleAccess: mod });
@@ -275,13 +282,19 @@ serve(async (req) => {
           return json({ ok:false, error:'Erro ao gerar URL de download.', code:'STORAGE_ERROR' }, 500, origin);
         }
 
-        // Auditoria (fail-safe: apenas loga, não bloqueia o download)
+        // Auditoria — fail-safe em PARIDADE com get-download-url: assinar URL
+        // de material pago sem registro é indistinguível de vazamento na
+        // investigação (antes só logava e seguia — trilha podia faltar justo
+        // no download mais sensível).
         const { error: logErr } = await adminClient().from('audit_logs').insert({
           action:'download_content', actor_id:userId, target_id:id,
           details:{ cat:item.cat, filePath:item.filePath },
           created_at: new Date().toISOString(),
         });
-        if (logErr) console.error('[api-gateway] audit_logs falhou:', logErr.message);
+        if (logErr) {
+          console.error('[api-gateway] audit_logs falhou:', logErr.message);
+          return json({ ok:false, error:'Erro ao registrar auditoria de download.', code:'AUDIT_FAILED' }, 500, origin);
+        }
 
         return json({ ok:true, data:{ url:signedUrl.signedUrl, expiresAt:new Date(Date.now()+3600000).toISOString(), fileName:`${id}.pdf` }, ...rateHeaders }, 200, origin);
       }
@@ -342,12 +355,42 @@ serve(async (req) => {
           return json({ ok:false, error:'Parâmetros "certificationId" e "moduleId" obrigatórios.', code:'MISSING_PARAMS' }, 400, origin);
         }
 
+        // M10 (a): autorização por nível — antes NÃO havia checagem de plano
+        // (diferente de get_download_url/list_content): uma conta free podia
+        // concluir e "passar" na certificação de nível 3. Escala 1:1 com
+        // planLevels (free 1 → cert 1; modulo 2 → certs 1-2; pro/premium → todas).
+        const cert = CERTIFICATIONS.find(c => c.id === certId);
+        if (!cert) {
+          return json({ ok:false, error:'Certificação não encontrada.', code:'CERT_NOT_FOUND' }, 404, origin);
+        }
+        const isStaffQuiz = !!owner && STAFF_ROLES.includes(owner.role);
+        if (!isStaffQuiz && cert.level > planLevel(owner?.plan)) {
+          return json({ ok:false, error:'Seu plano não permite esta certificação.', code:'NO_PERMISSION' }, 403, origin);
+        }
+
         // SECURITY: sem gabarito não calcula resultado — evita que o cliente
         // controle o score. O gabarito nunca é devolvido na resposta.
         const { data: quizQuestions } = await adminClient().from('quiz_questions')
           .select('id, correct_answer').eq('module_id', moduleId).eq('certification_id', certId);
         if (!quizQuestions || quizQuestions.length === 0) {
           return json({ ok:false, error:'Quiz indisponível para certificação neste momento.', code:'QUIZ_UNAVAILABLE' }, 409, origin);
+        }
+
+        // M10 (b): tentativas limitadas por (usuário, certificação). A resposta
+        // devolve correctCount/totalCount — sem teto, sondagens repetidas
+        // binarizando por questão recuperam o gabarito e garantem 100.
+        // Fail-closed: limiter indisponível → 503 (paridade com o resto).
+        const QUIZ_ATTEMPT_LIMIT = 10;
+        const QUIZ_WINDOW_MS = 3_600_000;
+        const quizWindow = new Date(Math.floor(Date.now() / QUIZ_WINDOW_MS) * QUIZ_WINDOW_MS).toISOString();
+        const quizTries = await rateLimitDeps.incrementRateLimit(
+          `quiz:${userId}:${certId}`, quizWindow, QUIZ_ATTEMPT_LIMIT, QUIZ_WINDOW_MS,
+        );
+        if (quizTries === null) {
+          return json({ ok:false, error:'Serviço temporariamente indisponível. Tente novamente.', code:'RATE_LIMIT_UNAVAILABLE' }, 503, origin);
+        }
+        if (quizTries > QUIZ_ATTEMPT_LIMIT) {
+          return json({ ok:false, error:'Limite de tentativas atingido. Tente novamente mais tarde.', code:'RATE_LIMITED' }, 429, origin);
         }
 
         const rawAnswers = body.answers ?? url.searchParams.get('answers');
@@ -366,10 +409,16 @@ serve(async (req) => {
         const score = Math.round((correctCount / quizQuestions.length) * 100);
         const passed = score >= 70;
 
-        await adminClient().from('quiz_results').insert({
+        // B16: sem checagem, o cliente recebia passed:true com o insert
+        // falhando — certificação "concedida" sem trilha verificável.
+        const { error: quizInsertErr } = await adminClient().from('quiz_results').insert({
           user_id: userId, certification_id: certId, module_id: moduleId,
           score, passed, completed_at: new Date().toISOString(),
         });
+        if (quizInsertErr) {
+          console.error('[api-gateway] quiz_results insert falhou:', quizInsertErr.message);
+          return json({ ok:false, error:'Erro ao registrar resultado.', code:'DB_ERROR' }, 500, origin);
+        }
 
         return json({ ok:true, data:{
           certificationId:certId, moduleId, score, passed,

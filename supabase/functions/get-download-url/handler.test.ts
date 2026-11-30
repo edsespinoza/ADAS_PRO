@@ -22,6 +22,8 @@ interface Overrides {
   /** JWT válido mas SEM linha em public.users (ex.: delete em cascata). */
   noUserRow?: boolean;
   moduleAccess?: Record<string, { enabled?: boolean; minLevel?: number }> | null;
+  /** B14: consulta de settings falha → tem que virar 503 (não pular o check). */
+  settingsError?: string | null;
   signError?: string | null;
   auditInsertError?: string | null;
 }
@@ -88,6 +90,7 @@ function makeDeps(overrides: Overrides = {}) {
           },
           maybeSingle: async () => {
             if (table === 'settings') {
+              if (overrides.settingsError) return { data: null, error: { message: overrides.settingsError } };
               return { data: { value: { moduleAccess: overrides.moduleAccess ?? {} } }, error: null };
             }
             return { data: null, error: null };
@@ -354,4 +357,15 @@ Deno.test('falha ao gravar auditoria → 500 (não entrega download sem trilha)'
   const res = await handler(post(OK_BODY), deps);
   assertEquals(res.status, 500);
   assertEquals((await res.json()).error, 'Erro ao registrar auditoria de download.');
+});
+
+/* ─── Rodada 2 da auditoria #114 — B14 (settings fail-open) ─── */
+
+Deno.test('B14: settings indisponível → 503 fail-closed (não pula o check de módulo)', async () => {
+  // Antes: `const { data } = ...` descartava o error → mod = null → as
+  // checagens enabled/minLevel eram silenciosamente puladas (fail-open).
+  const { deps } = makeDeps({ settingsError: 'db down' });
+  const res = await handler(post(OK_BODY), deps);
+  assertEquals(res.status, 503);
+  assertEquals((await res.json()).error, 'Serviço temporariamente indisponível. Tente novamente.');
 });

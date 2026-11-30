@@ -155,8 +155,7 @@ AUTH.init().then(() => {
 const _loginParams = new URLSearchParams(window.location.search);
 if (_loginParams.get('tab') === 'register') switchTab('register');
 
-const _onProdHost = (typeof location !== 'undefined' && /(^|\.)adaspro\.com\.br$/i.test(location.hostname || ''));
-if (!_onProdHost && typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.demoEnabled === true) {
+if (typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.demoEnabled === true) {
   const demoSection = document.getElementById('demoSection');
   if (demoSection) demoSection.style.display = 'block';
 }

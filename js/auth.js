@@ -1091,8 +1091,7 @@ const AUTH = (function () {
   ════════════════════════════════════════════ */
   async function enterDemoMode(role) {
     const demoEnabled = (typeof SUPABASE_CONFIG !== 'undefined' && SUPABASE_CONFIG.demoEnabled === true);
-    const onProdHost = (typeof location !== 'undefined' && /(^|\.)adaspro\.com\.br$/i.test(location.hostname || ''));
-    if (!demoEnabled || onProdHost) {
+    if (!demoEnabled) {
       return { ok:false, msg:'Modo demo indisponível neste ambiente.' };
     }
     _demo  = true;

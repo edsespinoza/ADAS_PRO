@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://zqydyyticvtmirjzskly.supabase.co"/>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="css/style.css?v=20260815" integrity="sha384-Di7SRRlyBP2toC2zDodx2EJP1Q/RBTE6/IEA5/3IwvQD9vgKCs7U7b2DAgvvos+I" />
-  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-N3hVwjgpPSHpLd02B/88lP8F0/GFkT/3VUitTPwW/qbjxgXBA8NY6NE3vLCYn3fP" />
+  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-go7C5Zx7XBznDAtiY95/uN62gNjThbbJEtta6VgJBxH/KKOdVNykB2PRreGxiBlO" />
   <link rel="stylesheet" href="css/marketplace.css" integrity="sha384-7hUfuvGXAjtLT4VHb/WlM1ElwpD7HmtO1TGY3R53K1nxZ+WJMtcALM7NHhcgr0WH" />
   <link rel="stylesheet" href="css/whatsapp.css" integrity="sha384-R5JE6Ik1NR+WOPYFgqrYH2UIv+CpaOBtM4Oi8w4bmTt/RgokVOu9qBCZTHe9Kv0Z" />
   <style>
@@ -689,6 +689,13 @@
 
 <button class="sidebar-toggle-mobile" id="sidebarToggleBtn" data-act="toggleSidebar" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
 <div class="sidebar-overlay" id="sidebarOverlay" data-act="closeSidebar" aria-hidden="true"></div>
+<nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navegação mobile">
+  <button type="button" class="mbnav-item active" data-mbnav="dashboard" data-act="navPage" data-page="dashboard"><span class="mbnav-icon">📊</span><span class="mbnav-label">Dashboard</span></button>
+  <button type="button" class="mbnav-item" data-mbnav="usuarios" data-act="navPage" data-page="usuarios"><span class="mbnav-icon">👥</span><span class="mbnav-label">Membros</span><span class="mbnav-badge" id="mbPendBadge" style="display:none">0</span></button>
+  <button type="button" class="mbnav-item" data-mbnav="suporte" data-act="navPage" data-page="suporte"><span class="mbnav-icon">🎫</span><span class="mbnav-label">Suporte</span><span class="mbnav-badge" id="mbTicketBadge" style="display:none">0</span></button>
+  <button type="button" class="mbnav-item" data-mbnav="leads" data-act="navPage" data-page="leads"><span class="mbnav-icon">🎯</span><span class="mbnav-label">Leads</span><span class="mbnav-badge" id="mbLeadsBadge" style="display:none">0</span></button>
+  <button type="button" class="mbnav-item" data-mbnav="menu" data-act="toggleSidebar"><span class="mbnav-icon">☰</span><span class="mbnav-label">Menu</span></button>
+</nav>
 
 <!-- ─── Modal de permissões ─── -->
 <div class="modal-overlay" id="permModal">
@@ -1082,6 +1089,14 @@ function updateBadges() {
   const newLeads = window._leadsNewCount || 0;
   const lb = document.getElementById('leadsBadge');
   if (lb) { lb.textContent = newLeads; lb.style.display = newLeads > 0 ? 'inline-block' : 'none'; }
+
+  // Mobile bottom nav badges
+  const mbPend = document.getElementById('mbPendBadge');
+  if (mbPend) { mbPend.textContent = pend; mbPend.style.display = pend > 0 ? 'inline-block' : 'none'; }
+  const mbTicket = document.getElementById('mbTicketBadge');
+  if (mbTicket) { mbTicket.textContent = open; mbTicket.style.display = open > 0 ? 'inline-block' : 'none'; }
+  const mbLeads = document.getElementById('mbLeadsBadge');
+  if (mbLeads) { mbLeads.textContent = newLeads; mbLeads.style.display = newLeads > 0 ? 'inline-block' : 'none'; }
 
   document.getElementById('notifDot').classList.toggle('active', unrd > 0);
 
@@ -2382,6 +2397,16 @@ function showPage(page, navEl) {
   document.getElementById('tbTitle').textContent = title;
   document.getElementById('tbSub').textContent   = sub;
   navEl?.classList.add('active');
+  // Sync mobile bottom nav + sidebar active
+  document.querySelectorAll('.mobile-bottom-nav .mbnav-item[data-mbnav]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mbnav === page);
+  });
+  if (!document.querySelector('.mobile-bottom-nav .mbnav-item[data-mbnav].active')) {
+    const mm = document.querySelector('.mobile-bottom-nav .mbnav-item[data-mbnav="menu"]');
+    if (mm) mm.classList.add('active');
+  }
+  const sideNav = document.querySelector(`.sidebar .sidebar-nav-item[data-page="${page}"]`);
+  if (sideNav) { document.querySelectorAll('.sidebar .sidebar-nav-item').forEach(n=>n.classList.remove('active')); sideNav.classList.add('active'); }
 
   const loaders = { dashboard:loadDashboard, usuarios:loadUsuarios, suporte:loadSuporte, leads:loadLeads, biblioteca:loadBiblioteca, acesso:loadAcesso, configuracoes:loadConfiguracoes, auditoria:() => { if (typeof _auditView !== 'undefined' && _auditView === 'activity') { populateActivityUserFilter(); loadUserActivityAudit(); } else { loadAuditoria(); } } };
   loaders[page]?.();

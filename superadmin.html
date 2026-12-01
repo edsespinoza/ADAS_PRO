@@ -1360,12 +1360,39 @@
       cursor: pointer;
     }
     body.sidebar-open { overflow: hidden; }
+    .mobile-bottom-nav {
+      display: none;
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      height: calc(64px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: rgba(10, 16, 25, 0.96);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid rgba(255,255,255,.08);
+      z-index: 150;
+      align-items: stretch;
+      justify-content: space-around;
+    }
+    .mobile-bottom-nav .mbnav-item {
+      flex: 1; min-width: 0; border: 0; background: transparent; color: rgba(255,255,255,.55);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      padding: 8px 4px; font: inherit; font-size: .64rem; font-weight: 600; cursor: pointer; position: relative; text-decoration: none;
+    }
+    .mobile-bottom-nav .mbnav-item .mbnav-icon { font-size: 1.2rem; line-height: 1; }
+    .mobile-bottom-nav .mbnav-item .mbnav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .mobile-bottom-nav .mbnav-item.active { color: #FF6B35; }
+    .mobile-bottom-nav .mbnav-item.active::before { content:''; position:absolute; top:6px; left:50%; transform:translateX(-50%); width:28px; height:28px; border-radius:10px; background:rgba(255,107,53,.14); }
+    .mobile-bottom-nav .mbnav-item.active .mbnav-icon, .mobile-bottom-nav .mbnav-item.active .mbnav-label { position: relative; z-index: 1; }
     @media (max-width: 768px) {
       :root { --sidebar-w: 0px; }
       .sidebar { transform: translateX(-100%); width: min(280px, 86vw); transition: transform .25s ease; z-index: 100; }
       .sidebar.open { transform: translateX(0); box-shadow: 8px 0 30px rgba(0,0,0,.45); }
-      .main-content { margin-left: 0; min-width: 0; width: 100%; max-width: 100%; overflow-x: hidden; }
-      .sidebar-toggle-mobile { display: flex; }
+      .main-content { margin-left: 0; min-width: 0; width: 100%; max-width: 100%; overflow-x: hidden; padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+      .sidebar-toggle-mobile { display: none !important; }
+      .mobile-bottom-nav { display: flex; }
+      .wa-float-btn, #waFloatBtn, .chatbot-fab, #chatFab, .chatbot-widget, #chatbotWidget, .chatbot-panel, #chatbotPanel, .chatbot-window { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
+      #toast { bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; z-index: 160 !important; }
       .topbar { padding: 12px 14px; gap: 10px; flex-wrap: wrap; height: auto; min-height: var(--topbar-h); }
       .topbar-title { font-size: 1rem; }
       .topbar-sub { font-size: .75rem; }
@@ -2473,6 +2500,13 @@
 
 <button class="sidebar-toggle-mobile" id="sidebarToggleBtn" data-act="toggleSidebar" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
 <div class="sidebar-overlay" id="sidebarOverlay" data-act="closeSidebar" aria-hidden="true"></div>
+<nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navegação mobile">
+  <button type="button" class="mbnav-item active" data-mbnav="dashboard" data-act="showPage" data-page="dashboard"><span class="mbnav-icon">🏠</span><span class="mbnav-label">Dashboard</span></button>
+  <button type="button" class="mbnav-item" data-mbnav="admins" data-act="showPage" data-page="admins"><span class="mbnav-icon">👥</span><span class="mbnav-label">Admins</span></button>
+  <button type="button" class="mbnav-item" data-mbnav="plans" data-act="showPage" data-page="plans"><span class="mbnav-icon">📦</span><span class="mbnav-label">Planos</span></button>
+  <button type="button" class="mbnav-item" data-mbnav="system" data-act="showPage" data-page="system"><span class="mbnav-icon">⚙️</span><span class="mbnav-label">Sistema</span></button>
+  <button type="button" class="mbnav-item" data-mbnav="menu" data-act="toggleSidebar"><span class="mbnav-icon">☰</span><span class="mbnav-label">Menu</span></button>
+</nav>
 
 <!-- Lightbox — visualização ampliada de screenshots da Ajuda -->
 <div id="shotLightbox" role="dialog" aria-modal="true" aria-label="Pré-visualização da tela" data-act="shotBackdrop">
@@ -4086,6 +4120,16 @@ function showPage(pageId, navEl) {
   const target = document.getElementById('page-' + pageId);
   if (target) target.classList.add('active');
   if (navEl)  navEl.classList.add('active');
+  // Sync mobile bottom nav + sidebar active
+  document.querySelectorAll('.mobile-bottom-nav .mbnav-item[data-mbnav]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mbnav === pageId);
+  });
+  if (!document.querySelector('.mobile-bottom-nav .mbnav-item[data-mbnav].active')) {
+    const mm = document.querySelector('.mobile-bottom-nav .mbnav-item[data-mbnav="menu"]');
+    if (mm) mm.classList.add('active');
+  }
+  const sideNav = document.querySelector(`.sidebar .sidebar-nav-item[data-page="${pageId}"]`);
+  if (sideNav) { document.querySelectorAll('.sidebar .sidebar-nav-item').forEach(n=>n.classList.remove('active')); sideNav.classList.add('active'); }
   const t = PAGE_TITLES[pageId];
   if (t) {
     document.getElementById('tbTitle').textContent = t[0];

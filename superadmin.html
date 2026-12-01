@@ -1386,9 +1386,10 @@
     .mobile-bottom-nav .mbnav-item.active .mbnav-icon, .mobile-bottom-nav .mbnav-item.active .mbnav-label { position: relative; z-index: 1; }
     @media (max-width: 768px) {
       :root { --sidebar-w: 0px; }
-      .sidebar { transform: translateX(-100%); width: min(280px, 86vw); transition: transform .25s ease; z-index: 100; }
+      .sidebar { transform: translateX(-100%); width: min(280px, 86vw); transition: transform .25s ease; z-index: 160; }
       .sidebar.open { transform: translateX(0); box-shadow: 8px 0 30px rgba(0,0,0,.45); }
-      .main-content { margin-left: 0; min-width: 0; width: 100%; max-width: 100%; overflow-x: hidden; padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+      .sidebar-overlay { z-index: 155; }
+      .main-content { margin-left: 0; min-width: 0; width: 100%; max-width: 100%; overflow-x: clip; padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
       .sidebar-toggle-mobile { display: none !important; }
       .mobile-bottom-nav { display: flex; }
       .wa-float-btn, #waFloatBtn, .chatbot-fab, #chatFab, .chatbot-widget, #chatbotWidget, .chatbot-panel, #chatbotPanel, .chatbot-window { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
@@ -1407,6 +1408,13 @@
       .filters-bar, .filter-row, .page-filters { flex-wrap: wrap; gap: 8px; }
       .btn, button { min-height: 40px; }
       input, select, textarea { font-size: 16px; }
+      #hierarchyBar { grid-template-columns: repeat(2,1fr) !important; }
+      #editorialStats { grid-template-columns: 1fr !important; }
+      .page-content [style*="grid-template-columns:repeat(3,1fr)"],
+      .page-content [style*="grid-template-columns: repeat(3, 1fr)"] { grid-template-columns: 1fr !important; }
+      .page-content [style*="grid-template-columns:repeat(4,1fr)"],
+      .page-content [style*="grid-template-columns: repeat(4, 1fr)"] { grid-template-columns: repeat(2,1fr) !important; }
+      .page-content [style*="minmax(330px"] { grid-template-columns: 1fr !important; }
     }
   </style>
   <link rel="stylesheet" href="css/marketplace.css" integrity="sha384-7hUfuvGXAjtLT4VHb/WlM1ElwpD7HmtO1TGY3R53K1nxZ+WJMtcALM7NHhcgr0WH" />

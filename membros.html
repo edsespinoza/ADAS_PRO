@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://zqydyyticvtmirjzskly.supabase.co"/>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="css/style.css?v=20260815" integrity="sha384-Di7SRRlyBP2toC2zDodx2EJP1Q/RBTE6/IEA5/3IwvQD9vgKCs7U7b2DAgvvos+I" />
-  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-go7C5Zx7XBznDAtiY95/uN62gNjThbbJEtta6VgJBxH/KKOdVNykB2PRreGxiBlO" />
+  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-6Env1ghvfdNKEDPOAkcvoOuUMidKVT8mxxg91YbkgREGsn6CCFJD2eIMRYRWjyDu" />
   <link rel="stylesheet" href="css/gamification.css" integrity="sha384-NWRQeZ+htS+kYYerkaHgxhuhgbsbY4lvwNiq8YNT/IzDb2Nao/NZ0cujI+VlWA9T" />
   <link rel="stylesheet" href="css/recommendations.css" integrity="sha384-ez4rQqQkDScTov70jp0Z/G0yCnoUWGMl02QgxDfSwgSR28pS4nZ8VjB1HECY66iL" />
   <link rel="stylesheet" href="css/certifications.css" integrity="sha384-J7xYOk5Nm+OvCoofJQX7lBjZd6XSnsARJcduI8Z1F67G/RWieGYe3QNjNUsoZZSx" />
@@ -197,7 +197,7 @@
     .upgrade-whatsapp-btn:hover { background:rgba(0,200,100,.25); }
     @media(max-width:700px){ .upgrade-plans-grid{grid-template-columns:repeat(2,1fr);} .upgrade-modal-box{border-radius:16px;} }
 
-    @media(max-width:640px){.tkt-row{grid-template-columns:1fr;}}
+    @media(max-width:640px){.tkt-row{grid-template-columns:1fr;}.prio-chips{grid-template-columns:repeat(2,1fr);}}
   </style>
 
   <style>
@@ -696,7 +696,7 @@
     <div id="welcomeBanner"></div>
 
     <!-- Stats row -->
-    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px" id="statsRow"></div>
+    <div class="stats-row" id="statsRow" style="gap:12px;margin-bottom:20px"></div>
 
     <!-- Filtros de categoria -->
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px" id="catFilters">

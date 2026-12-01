@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://zqydyyticvtmirjzskly.supabase.co"/>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="css/style.css?v=20260815" integrity="sha384-Di7SRRlyBP2toC2zDodx2EJP1Q/RBTE6/IEA5/3IwvQD9vgKCs7U7b2DAgvvos+I" />
-  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-go7C5Zx7XBznDAtiY95/uN62gNjThbbJEtta6VgJBxH/KKOdVNykB2PRreGxiBlO" />
+  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-6Env1ghvfdNKEDPOAkcvoOuUMidKVT8mxxg91YbkgREGsn6CCFJD2eIMRYRWjyDu" />
   <link rel="stylesheet" href="css/marketplace.css" integrity="sha384-7hUfuvGXAjtLT4VHb/WlM1ElwpD7HmtO1TGY3R53K1nxZ+WJMtcALM7NHhcgr0WH" />
   <link rel="stylesheet" href="css/whatsapp.css" integrity="sha384-R5JE6Ik1NR+WOPYFgqrYH2UIv+CpaOBtM4Oi8w4bmTt/RgokVOu9qBCZTHe9Kv0Z" />
   <style>
@@ -202,6 +202,11 @@
       .config-row{grid-template-columns:1fr;}
       .gestores-grid{grid-template-columns:1fr;}
       .sys-info-grid{grid-template-columns:1fr 1fr;}
+      .support-layout{grid-template-columns:1fr !important;height:auto !important;}
+      .support-layout > .table-card{min-height:320px;}
+      .dashboard-main-grid{grid-template-columns:1fr !important;}
+      .dashboard-main-grid > *{min-width:0 !important;max-width:100% !important;}
+      .lead-modal-grid{grid-template-columns:1fr !important;}
     }
   </style>
   <!-- Vercel Analytics & Speed Insights -->
@@ -283,7 +288,7 @@
   </div>
 
   <!-- Painel de Notificações -->
-  <div id="notifPanel" style="display:none;position:absolute;top:64px;right:16px;width:320px;background:#0a1019;border:1px solid rgba(255,255,255,.1);border-radius:var(--radius);z-index:200;box-shadow:0 8px 40px rgba(0,0,0,.4)">
+  <div id="notifPanel" style="display:none;position:absolute;top:64px;right:16px;width:min(320px,calc(100vw - 32px));background:#0a1019;border:1px solid rgba(255,255,255,.1);border-radius:var(--radius);z-index:200;box-shadow:0 8px 40px rgba(0,0,0,.4)">
     <div style="padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between">
       <span style="font-family:var(--font-h);font-weight:600;color:#fff;font-size:.88rem">Notificações</span>
       <button data-act="clearNotifs" style="font-size:.75rem;color:var(--accent);cursor:pointer">Limpar</button>
@@ -294,7 +299,7 @@
   <!-- ─── DASHBOARD ─── -->
   <div class="page active" id="pageDashboard">
     <div class="stats-row" id="statsCards"></div>
-    <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:20px">
+    <div class="dashboard-main-grid" style="display:grid;grid-template-columns:1.4fr 1fr;gap:20px">
       <div class="table-card">
         <div class="table-card-header">
           <div><div class="table-card-title">Atividade recente</div><div class="table-card-sub">Últimos eventos no sistema</div></div>
@@ -371,7 +376,7 @@
 
   <!-- ─── SUPORTE ─── -->
   <div class="page" id="pageSuport">
-    <div style="display:grid;grid-template-columns:320px 1fr;gap:16px;height:calc(100vh - 130px)">
+    <div class="support-layout" style="display:grid;grid-template-columns:320px 1fr;gap:16px;height:calc(100vh - 130px)">
 
       <!-- Lista de tickets -->
       <div class="table-card" style="overflow:hidden;display:flex;flex-direction:column">
@@ -840,7 +845,7 @@
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px" id="leadModalQuickActions"></div>
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+    <div class="lead-modal-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
       <div>
         <div class="modal-section-title">Status</div>
         <select class="config-input" id="leadModalStatus" style="width:100%">

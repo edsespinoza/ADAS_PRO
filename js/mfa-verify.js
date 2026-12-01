@@ -21,7 +21,7 @@ inputs.forEach((inp, i) => {
     paste.split('').forEach((c,j) => {
       if (inputs[j]) { inputs[j].value=c; inputs[j].classList.add('filled'); }
     });
-    if (paste.length === 6) setTimeout(verifyMFA, 80);
+    if (paste.length === 6) verifyMFA();
   });
 });
 
@@ -72,7 +72,7 @@ async function verifyMFA() {
       window.location.href = role === 'superadmin' ? 'superadmin.html'
         : (role === 'admin' || role === 'gestor') ? 'admin.html'
         : 'membros.html';
-    }, 700);
+    }, 150);
   } catch(e) {
     setError('Erro ao verificar. Tente novamente.');
   } finally {

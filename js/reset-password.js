@@ -82,7 +82,7 @@ function showRecoveryForm(reason) {
   // Remove tokens/codes da URL após sessão válida (evita reuso/leak no histórico)
   try { history.replaceState({}, document.title, window.location.pathname); } catch(_) {}
   setState('stateForm');
-  setTimeout(() => { const el = document.getElementById('newPassword'); if (el) el.focus(); }, 100);
+  requestAnimationFrame(() => { const el = document.getElementById('newPassword'); if (el) el.focus(); });
 }
 
 function showInvalid(msg) {
@@ -114,7 +114,7 @@ async function waitForSupabaseReady(timeoutMs = 15000) {
   while (Date.now() - start < timeoutMs) {
     if (typeof AUTH !== 'undefined' && AUTH.isSupabaseReady && AUTH.isSupabaseReady()) return true;
     if (typeof AUTH !== 'undefined' && AUTH.getMode && AUTH.getMode() === 'supabase' && AUTH.getSupabaseClient && AUTH.getSupabaseClient()) return true;
-    await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 50));
   }
   return typeof AUTH !== 'undefined' && AUTH.getSupabaseClient && !!AUTH.getSupabaseClient();
 }
@@ -223,7 +223,7 @@ async function establishRecoverySession() {
   if (hasIndicators) {
     const deadline = Date.now() + 8000;
     while (Date.now() < deadline && !_recoveryReady) {
-      await new Promise(r => setTimeout(r, 400));
+      await new Promise(r => setTimeout(r, 150));
       try {
         const session = await AUTH.getSupabaseSession();
         if (session) { showRecoveryForm('delayed_session'); return; }
@@ -234,5 +234,5 @@ async function establishRecoverySession() {
   }
 
   // Sem indicadores: pode ser acesso direto; dá mais tempo por segurança e invalida
-  setTimeout(() => { if (!_recoveryReady) showInvalid('no_recovery_context'); }, 2000);
+  setTimeout(() => { if (!_recoveryReady) showInvalid('no_recovery_context'); }, 600);
 })();

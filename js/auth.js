@@ -2413,6 +2413,7 @@ const AUTH = (function () {
     getSupabaseClient: () => _sb,
     getMode: () => _mode,
     isSupabaseReady: () => !!(_sb && _mode === 'supabase'),
+    isDemo: () => !!(_demo || (typeof localStorage !== 'undefined' && localStorage.getItem('adaspro_demo') === '1')),
     async getSupabaseSession() {
       if (!_sb) return null;
       try { const { data } = await _sb.auth.getSession(); return data?.session || null; } catch { return null; }

@@ -3,7 +3,7 @@
    Stale-while-revalidate static · Network-only API · Offline PDFs
    ═══════════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'v1.3.7';
+const CACHE_VERSION = 'v1.3.8';
 const CACHE_PREFIX = 'adaspro';
 
 const APP_SHELL_CACHE = `${CACHE_PREFIX}-shell-${CACHE_VERSION}`;

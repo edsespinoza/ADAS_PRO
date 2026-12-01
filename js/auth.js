@@ -27,6 +27,8 @@ const AUTH = (function () {
   const CONTENT_KEY  = 'adaspro_content';
   const ARTICLES_KEY  = 'adaspro_articles';
   const BULLETINS_KEY = 'adaspro_bulletins';
+  const SB_CACHE_TS_KEY = 'adaspro_sb_cache_ts';
+  const SB_CACHE_TTL_MS = 90000; // 90s: navegação MPA rápida, refresh em background
 
   /* ─── Categorias ─── */
   const CATEGORIES = [
@@ -161,6 +163,7 @@ const AUTH = (function () {
           localStorage.setItem(SETTINGS_KEY, JSON.stringify(merged));
         }
       }
+      _saveSbBootstrapCache();
     } catch(e) { console.warn('[AUTH] _sbLoadAll:', e.message); }
   }
 
@@ -335,6 +338,40 @@ const AUTH = (function () {
     catch { _notifications=[]; }
   }
 
+  function _saveSbBootstrapCache() {
+    if (_demo) return;
+    try {
+      localStorage.setItem(SB_CACHE_TS_KEY, String(Date.now()));
+      localStorage.setItem('adaspro_sb_users', JSON.stringify(_users));
+      localStorage.setItem('adaspro_sb_tickets', JSON.stringify(_tickets));
+      localStorage.setItem('adaspro_sb_notifs', JSON.stringify(_notifications.slice(0, 50)));
+    } catch (_) {}
+  }
+
+  function _loadSbBootstrapCache(maxAgeMs) {
+    try {
+      const ts = parseInt(localStorage.getItem(SB_CACHE_TS_KEY) || '0', 10);
+      if (!ts || (Date.now() - ts) > (maxAgeMs || SB_CACHE_TTL_MS)) return false;
+      const u = JSON.parse(localStorage.getItem('adaspro_sb_users') || 'null');
+      const t = JSON.parse(localStorage.getItem('adaspro_sb_tickets') || 'null');
+      const n = JSON.parse(localStorage.getItem('adaspro_sb_notifs') || 'null');
+      if (!u || typeof u !== 'object' || Array.isArray(u)) return false;
+      _users = u;
+      _tickets = (t && typeof t === 'object' && !Array.isArray(t)) ? t : {};
+      _notifications = Array.isArray(n) ? n : [];
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function _clearSbBootstrapCache() {
+    try {
+      localStorage.removeItem(SB_CACHE_TS_KEY);
+      localStorage.removeItem('adaspro_sb_users');
+      localStorage.removeItem('adaspro_sb_tickets');
+      localStorage.removeItem('adaspro_sb_notifs');
+    } catch (_) {}
+  }
+
   /* Senhas do seed LOCAL — uso exclusivo do fallback offline/dev.
      DEVEM ser diferentes das senhas reais de produção no Supabase Auth.
      Em produção, o Supabase sempre é acessível e este fallback nunca é atingido. */
@@ -477,6 +514,48 @@ const AUTH = (function () {
           auth: { persistSession: true, autoRefreshToken: true, storageKey: SB_SESSION_KEY },
         });
         _mode = 'supabase';
+
+        // Fast boot: navegação MPA reusa cache fresco (evita 3+ round-trips Supabase por página).
+        // Validação completa roda em background; se inválida, faz logout/redirect.
+        let _mfaPending = !!_pendingMfaUid;
+        try { _mfaPending = _mfaPending || !!sessionStorage.getItem('adaspro_mfa_uid'); } catch(_) {}
+        const _cacheFresh = !_mfaPending && _loadSbBootstrapCache(SB_CACHE_TTL_MS);
+        const _cachedAdas = _cacheFresh ? _readSessionCache(true) : null;
+        if (_cachedAdas) {
+          const _cu = _users[_cachedAdas.userId];
+          if (_cu && _cu.status === 'active' && !_isAccessExpired(_cu)) {
+            _currentSession = _cachedAdas;
+            _bootComplete = true;
+            console.info('[AUTH] v4 — Supabase fast boot (cache) ✓');
+            // Refresh/validação em background (não bloqueia navegação)
+            (async () => {
+              try {
+                const { data: { session } } = await _sb.auth.getSession();
+                if (!session) { logout(); if (typeof window !== 'undefined' && !/login/i.test(location.pathname)) window.location.href = 'login.html'; return; }
+                try {
+                  const { data: aalData } = await _sb.auth.mfa.getAuthenticatorAssuranceLevel();
+                  if (aalData?.nextLevel === 'aal2' && aalData?.currentLevel !== 'aal2') {
+                    _pendingMfaUid = session.user.id; _pendingMfaTimestamp = Date.now();
+                    try { sessionStorage.setItem('adaspro_mfa_uid', session.user.id); sessionStorage.setItem('adaspro_mfa_fp', _browserFingerprint()); } catch(_) {}
+                    if (typeof window !== 'undefined') window.location.href = 'mfa-verify.html'; return;
+                  }
+                } catch(_) {}
+                const user = await _sbLoadUser(session.user.id);
+                if (!user || user.status !== 'active' || _isAccessExpired(user)) {
+                  if (user && _isAccessExpired(user)) {
+                    await _sbDirectUpdate('users', user.id, { status: 'blocked' }).catch(() => {});
+                  }
+                  logout(); if (typeof window !== 'undefined' && !/login/i.test(location.pathname)) window.location.href = 'login.html'; return;
+                }
+                if (['admin','gestor','superadmin'].includes(user.role)) await _sbLoadAll();
+                else await _sbLoadMemberData(session.user.id);
+                _currentSession = _buildSession(user, session.user.id, session.access_token, session.expires_at * 1000);
+                try { localStorage.setItem(SESSION_KEY, JSON.stringify(_currentSession)); } catch(_) {}
+              } catch(e) { console.warn('[AUTH] background refresh falhou:', e.message); }
+            })();
+            return;
+          }
+        }
 
         // Envolve TODA a sequência Supabase num único timeout.
         // getSession() pode retornar rápido, mas _sbLoadUser() e _sbLoadAll()
@@ -1050,6 +1129,7 @@ const AUTH = (function () {
     _currentSession = null;
     _users = {}; _tickets = {}; _notifications = [];
     localStorage.removeItem('adaspro_demo');
+    _clearSbBootstrapCache();
     _pendingMfaUser = null; _pendingMfaUid = null; _pendingMfaTimestamp = null;
     try { sessionStorage.removeItem('adaspro_mfa_uid'); sessionStorage.removeItem('adaspro_mfa_fp'); } catch(_) {}
     if (_mode === 'supabase' && _sb && !_demo) {

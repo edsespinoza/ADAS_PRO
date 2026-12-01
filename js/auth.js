@@ -341,6 +341,7 @@ const AUTH = (function () {
   console.warn('[AUTH SECURITY] Offline seed passwords active. Ensure DEMO_ENABLED=false in production.');
   const _DEMO_SA_PASS = 'superadmin_123';
   const _DEMO_AD_PASS = 'ADAS_OFFLINE_AD_2026';
+  const _DEMO_SEED_V  = '2';
   // Únicos e-mails cujo seed local pode ser sincronizado para public.users no
   // primeiro login (login() ramo `!user`) — allowlist contra localStorage forjado.
   const _SEED_STAFF_EMAILS = ['superadmin@adaspro.com.br', 'admin@adaspro.com.br'];
@@ -348,32 +349,40 @@ const AUTH = (function () {
   async function _seedDefaultUsersLocal() {
     const _SA_EMAIL = 'superadmin@adaspro.com.br';
     const _AD_EMAIL = 'admin@adaspro.com.br';
+    const seedMark = 'adaspro_demo_seed_v';
+    const sa = _users['superadmin'];
+    const ad = _users['admin'];
+    const fastOk = localStorage.getItem(seedMark) === _DEMO_SEED_V
+      && sa && ad
+      && sa.email === _SA_EMAIL && sa.status === 'active' && sa.passwordHash?.startsWith('$pbk$')
+      && ad.email === _AD_EMAIL && ad.status === 'active' && ad.passwordHash?.startsWith('$pbk$');
+    if (fastOk) return; // skip expensive PBKDF2 verification on every demo page load
+
     let dirty = false;
     if (!_users['superadmin']) {
       _users['superadmin'] = { id:'superadmin',name:'AutoTech Service',email:_SA_EMAIL,passwordHash: await hashPassword(_DEMO_SA_PASS),role:'superadmin',status:'active',permissions:CATEGORIES.map(c=>c.id),plan:'premium',accessType:'full',accessExpires:null,boughtModules:[],createdAt:Date.now(),approvedAt:Date.now(),approvedBy:'system' };
       dirty = true;
     } else {
-      const sa = _users['superadmin'];
-      if (sa.email !== _SA_EMAIL) { sa.email = _SA_EMAIL; dirty = true; }
-      if (sa.status !== 'active') { sa.status = 'active'; dirty = true; }
-      // Recalcula se ausente, corrompido OU se a senha mudou (hash não bate com a senha atual)
-      if (!sa.passwordHash?.startsWith('$pbk$') || !(await checkHash(_DEMO_SA_PASS, sa.passwordHash))) {
-        sa.passwordHash = await hashPassword(_DEMO_SA_PASS); dirty = true;
+      const sa2 = _users['superadmin'];
+      if (sa2.email !== _SA_EMAIL) { sa2.email = _SA_EMAIL; dirty = true; }
+      if (sa2.status !== 'active') { sa2.status = 'active'; dirty = true; }
+      if (!sa2.passwordHash?.startsWith('$pbk$') || !(await checkHash(_DEMO_SA_PASS, sa2.passwordHash))) {
+        sa2.passwordHash = await hashPassword(_DEMO_SA_PASS); dirty = true;
       }
     }
     if (!_users['admin']) {
       _users['admin'] = { id:'admin',name:'Administrador',email:_AD_EMAIL,passwordHash: await hashPassword(_DEMO_AD_PASS),role:'admin',status:'active',permissions:CATEGORIES.map(c=>c.id),plan:'premium',accessType:'full',accessExpires:null,boughtModules:[],createdAt:Date.now(),approvedAt:Date.now(),approvedBy:'superadmin' };
       dirty = true;
     } else {
-      const ad = _users['admin'];
-      if (ad.email !== _AD_EMAIL) { ad.email = _AD_EMAIL; dirty = true; }
-      if (ad.status !== 'active') { ad.status = 'active'; dirty = true; }
-      // Recalcula se ausente, corrompido OU se a senha mudou
-      if (!ad.passwordHash?.startsWith('$pbk$') || !(await checkHash(_DEMO_AD_PASS, ad.passwordHash))) {
-        ad.passwordHash = await hashPassword(_DEMO_AD_PASS); dirty = true;
+      const ad2 = _users['admin'];
+      if (ad2.email !== _AD_EMAIL) { ad2.email = _AD_EMAIL; dirty = true; }
+      if (ad2.status !== 'active') { ad2.status = 'active'; dirty = true; }
+      if (!ad2.passwordHash?.startsWith('$pbk$') || !(await checkHash(_DEMO_AD_PASS, ad2.passwordHash))) {
+        ad2.passwordHash = await hashPassword(_DEMO_AD_PASS); dirty = true;
       }
     }
     if (dirty) _saveUsersLocal();
+    try { localStorage.setItem(seedMark, _DEMO_SEED_V); } catch(_) {}
   }
 
   /* ─── Hash (fallback local) ─── */
@@ -446,7 +455,7 @@ const AUTH = (function () {
     if (localStorage.getItem('adaspro_demo') === '1') {
       _demo  = true;
       _mode  = 'local';
-      _users = {}; _tickets = {}; _notifications = [];
+      _loadFromLocalStorage(); // carrega cache local para evitar reseed/hash caro em cada navegação
       await _seedDefaultUsersLocal();
       await seedDemoData();
       _currentSession = _readSessionCache();
@@ -1114,28 +1123,39 @@ const AUTH = (function () {
      SEED DEMO DATA
   ════════════════════════════════════════════ */
   async function seedDemoData() {
+    const demoUserIds = ['demo_pending','demo_pending2','demo_pro','demo_modulo','demo_premium'];
+    const demoTicketIds = ['demo_tkt_1','demo_tkt_2','demo_tkt_3'];
+    const hasAll = demoUserIds.every(id => _users[id]) && demoTicketIds.every(id => _tickets[id]) && _notifications.some(n => n.id === 'demo_n1');
+    if (hasAll) return; // fast path: already seeded
+
     const now = Date.now();
-    const demoHash = await hashPassword('Demo@123');
-    if (!_users['demo_pending'])  _users['demo_pending']  = { id:'demo_pending', name:'Carlos Eduardo Silva',email:'carlos.silva@oficina.com.br',passwordHash:demoHash,role:'membro',status:'pending',level:'tecnico',permissions:[],plan:'free',accessType:'trial',accessExpires:null,boughtModules:[],createdAt:now-3600000,approvedAt:null,approvedBy:null };
-    if (!_users['demo_pending2']) _users['demo_pending2'] = { id:'demo_pending2',name:'André Luiz Costa',    email:'andre.costa@multimarcas.com.br',passwordHash:demoHash,role:'membro',status:'pending',level:'autocenter',permissions:[],plan:'free',accessType:'trial',accessExpires:null,boughtModules:[],createdAt:now-900000,approvedAt:null,approvedBy:null };
-    if (!_users['demo_pro'])      _users['demo_pro']      = { id:'demo_pro',     name:'Fernanda Oliveira',   email:'fernanda@autocenter.com',passwordHash:demoHash,role:'membro',status:'active',level:'autocenter',permissions:['honda','toyota','nissan'],plan:'pro',accessType:'subscription',accessExpires:null,boughtModules:[],createdAt:now-86400000*5,approvedAt:now-86400000*4,approvedBy:'admin' };
-    if (!_users['demo_modulo'])   _users['demo_modulo']   = { id:'demo_modulo',  name:'Roberto Mendes',      email:'roberto@parabrisa.com',passwordHash:demoHash,role:'membro',status:'active',level:'parabrisa',permissions:['toyota'],plan:'modulo',accessType:'subscription',accessExpires:null,boughtModules:['toyota'],createdAt:now-86400000*10,approvedAt:now-86400000*9,approvedBy:'admin' };
-    if (!_users['demo_premium'])  _users['demo_premium']  = { id:'demo_premium', name:'Marcelo Teixeira',    email:'marcelo@premiumauto.com.br',passwordHash:demoHash,role:'membro',status:'active',level:'gestor',permissions:CATEGORIES.map(c=>c.id),plan:'premium',accessType:'subscription',accessExpires:null,boughtModules:[],createdAt:now-86400000*30,approvedAt:now-86400000*29,approvedBy:'admin' };
+    const needsHash = demoUserIds.some(id => !_users[id]);
+    const demoHash = needsHash ? await hashPassword('Demo@123') : null;
+    let dirtyUsers = false, dirtyTickets = false, dirtyNotifs = false;
+
+    if (!_users['demo_pending'])  { _users['demo_pending']  = { id:'demo_pending', name:'Carlos Eduardo Silva',email:'carlos.silva@oficina.com.br',passwordHash:demoHash,role:'membro',status:'pending',level:'tecnico',permissions:[],plan:'free',accessType:'trial',accessExpires:null,boughtModules:[],createdAt:now-3600000,approvedAt:null,approvedBy:null }; dirtyUsers = true; }
+    if (!_users['demo_pending2']) { _users['demo_pending2'] = { id:'demo_pending2',name:'André Luiz Costa',    email:'andre.costa@multimarcas.com.br',passwordHash:demoHash,role:'membro',status:'pending',level:'autocenter',permissions:[],plan:'free',accessType:'trial',accessExpires:null,boughtModules:[],createdAt:now-900000,approvedAt:null,approvedBy:null }; dirtyUsers = true; }
+    if (!_users['demo_pro'])      { _users['demo_pro']      = { id:'demo_pro',     name:'Fernanda Oliveira',   email:'fernanda@autocenter.com',passwordHash:demoHash,role:'membro',status:'active',level:'autocenter',permissions:['honda','toyota','nissan'],plan:'pro',accessType:'subscription',accessExpires:null,boughtModules:[],createdAt:now-86400000*5,approvedAt:now-86400000*4,approvedBy:'admin' }; dirtyUsers = true; }
+    if (!_users['demo_modulo'])   { _users['demo_modulo']   = { id:'demo_modulo',  name:'Roberto Mendes',      email:'roberto@parabrisa.com',passwordHash:demoHash,role:'membro',status:'active',level:'parabrisa',permissions:['toyota'],plan:'modulo',accessType:'subscription',accessExpires:null,boughtModules:['toyota'],createdAt:now-86400000*10,approvedAt:now-86400000*9,approvedBy:'admin' }; dirtyUsers = true; }
+    if (!_users['demo_premium'])  { _users['demo_premium']  = { id:'demo_premium', name:'Marcelo Teixeira',    email:'marcelo@premiumauto.com.br',passwordHash:demoHash,role:'membro',status:'active',level:'gestor',permissions:CATEGORIES.map(c=>c.id),plan:'premium',accessType:'subscription',accessExpires:null,boughtModules:[],createdAt:now-86400000*30,approvedAt:now-86400000*29,approvedBy:'admin' }; dirtyUsers = true; }
 
     const tkt1='demo_tkt_1';
-    if (!_tickets[tkt1]) _tickets[tkt1] = { id:tkt1,userId:'demo_pro',userName:'Fernanda Oliveira',userEmail:'fernanda@autocenter.com',title:'Calibração AVM 360° Toyota RAV4 2022 — câmera traseira descalibrada',category:'duvida-tecnica',priority:'high',status:'in-progress',messages:[{id:'msg_d1',authorId:'demo_pro',authorName:'Fernanda Oliveira',role:'member',message:'Olá! Estou com dificuldade na calibração da câmera traseira do Toyota RAV4 2022. Após troca de para-choque, o sistema AVM 360° continua apresentando linhas desalinhadas. Já tentei o procedimento pelo scanner mas sem sucesso. O erro exibido é C1A87.',createdAt:now-7200000},{id:'msg_d2',authorId:'admin',authorName:'Administrador ADAS PRO',role:'admin',message:'Olá Fernanda! Para o RAV4 2022, o target correto é o Toyota AVM de 180°. Certifique-se que o piso está perfeitamente nivelado (tolerância ±2mm) e que os 4 targets estão posicionados a exatamente 1,5m dos centros das rodas. O erro C1A87 indica desalinhamento lateral — verifique se o target traseiro não está rotacionado. Qual scanner está utilizando?',createdAt:now-5400000},{id:'msg_d3',authorId:'demo_pro',authorName:'Fernanda Oliveira',role:'member',message:'Estou usando o Autel MaxiSys Ultra. Vou verificar novamente o posicionamento dos targets com o nível e refazer o procedimento.',createdAt:now-3600000},{id:'msg_d4',authorId:'admin',authorName:'Administrador ADAS PRO',role:'admin',message:'Perfeito! Com o Autel, acesse: ADAS → Toyota → AVM → Camera Calibration → Rear. Confirme que o veículo está com pneus calibrados e sem carga no porta-malas. Aguardamos o resultado!',createdAt:now-1800000}],createdAt:now-7200000,updatedAt:now-1800000,resolvedAt:null };
+    if (!_tickets[tkt1]) { _tickets[tkt1] = { id:tkt1,userId:'demo_pro',userName:'Fernanda Oliveira',userEmail:'fernanda@autocenter.com',title:'Calibração AVM 360° Toyota RAV4 2022 — câmera traseira descalibrada',category:'duvida-tecnica',priority:'high',status:'in-progress',messages:[{id:'msg_d1',authorId:'demo_pro',authorName:'Fernanda Oliveira',role:'member',message:'Olá! Estou com dificuldade na calibração da câmera traseira do Toyota RAV4 2022. Após troca de para-choque, o sistema AVM 360° continua apresentando linhas desalinhadas. Já tentei o procedimento pelo scanner mas sem sucesso. O erro exibido é C1A87.',createdAt:now-7200000},{id:'msg_d2',authorId:'admin',authorName:'Administrador ADAS PRO',role:'admin',message:'Olá Fernanda! Para o RAV4 2022, o target correto é o Toyota AVM de 180°. Certifique-se que o piso está perfeitamente nivelado (tolerância ±2mm) e que os 4 targets estão posicionados a exatamente 1,5m dos centros das rodas. O erro C1A87 indica desalinhamento lateral — verifique se o target traseiro não está rotacionado. Qual scanner está utilizando?',createdAt:now-5400000},{id:'msg_d3',authorId:'demo_pro',authorName:'Fernanda Oliveira',role:'member',message:'Estou usando o Autel MaxiSys Ultra. Vou verificar novamente o posicionamento dos targets com o nível e refazer o procedimento.',createdAt:now-3600000},{id:'msg_d4',authorId:'admin',authorName:'Administrador ADAS PRO',role:'admin',message:'Perfeito! Com o Autel, acesse: ADAS → Toyota → AVM → Camera Calibration → Rear. Confirme que o veículo está com pneus calibrados e sem carga no porta-malas. Aguardamos o resultado!',createdAt:now-1800000}],createdAt:now-7200000,updatedAt:now-1800000,resolvedAt:null }; dirtyTickets = true; }
     const tkt2='demo_tkt_2';
-    if (!_tickets[tkt2]) _tickets[tkt2] = { id:tkt2,userId:'demo_modulo',userName:'Roberto Mendes',userEmail:'roberto@parabrisa.com',title:'Solicitação de upgrade — Módulo Toyota para Plano Pro',category:'upgrade-plano',priority:'medium',status:'open',messages:[{id:'msg_d5',authorId:'demo_modulo',authorName:'Roberto Mendes',role:'member',message:'Olá, gostaria de fazer upgrade do meu plano atual (Módulo Toyota) para o Plano Pro, para ter acesso também a Honda e Nissan.',createdAt:now-1800000}],createdAt:now-1800000,updatedAt:now-1800000,resolvedAt:null };
+    if (!_tickets[tkt2]) { _tickets[tkt2] = { id:tkt2,userId:'demo_modulo',userName:'Roberto Mendes',userEmail:'roberto@parabrisa.com',title:'Solicitação de upgrade — Módulo Toyota para Plano Pro',category:'upgrade-plano',priority:'medium',status:'open',messages:[{id:'msg_d5',authorId:'demo_modulo',authorName:'Roberto Mendes',role:'member',message:'Olá, gostaria de fazer upgrade do meu plano atual (Módulo Toyota) para o Plano Pro, para ter acesso também a Honda e Nissan.',createdAt:now-1800000}],createdAt:now-1800000,updatedAt:now-1800000,resolvedAt:null }; dirtyTickets = true; }
     const tkt3='demo_tkt_3';
-    if (!_tickets[tkt3]) _tickets[tkt3] = { id:tkt3,userId:'demo_premium',userName:'Marcelo Teixeira',userEmail:'marcelo@premiumauto.com.br',title:'Audi Q7 2020 — LIDAR ACC com falha 00526 após troca de para-choque',category:'duvida-tecnica',priority:'urgent',status:'resolved',messages:[{id:'msg_d6',authorId:'demo_premium',authorName:'Marcelo Teixeira',role:'member',message:'Audi Q7 2020 com falha 00526 — ACC distance sensor front.',createdAt:now-10800000},{id:'msg_d7',authorId:'admin',authorName:'Administrador ADAS PRO',role:'admin',message:'Para o Q7 2020 o target é o VAS6430-12. Disponível na sua biblioteca.',createdAt:now-9000000},{id:'msg_d8',authorId:'demo_premium',authorName:'Marcelo Teixeira',role:'member',message:'Calibração concluída com sucesso! Muito obrigado!',createdAt:now-7200000}],createdAt:now-10800000,updatedAt:now-6000000,resolvedAt:now-6000000 };
+    if (!_tickets[tkt3]) { _tickets[tkt3] = { id:tkt3,userId:'demo_premium',userName:'Marcelo Teixeira',userEmail:'marcelo@premiumauto.com.br',title:'Audi Q7 2020 — LIDAR ACC com falha 00526 após troca de para-choque',category:'duvida-tecnica',priority:'urgent',status:'resolved',messages:[{id:'msg_d6',authorId:'demo_premium',authorName:'Marcelo Teixeira',role:'member',message:'Audi Q7 2020 com falha 00526 — ACC distance sensor front.',createdAt:now-10800000},{id:'msg_d7',authorId:'admin',authorName:'Administrador ADAS PRO',role:'admin',message:'Para o Q7 2020 o target é o VAS6430-12. Disponível na sua biblioteca.',createdAt:now-9000000},{id:'msg_d8',authorId:'demo_premium',authorName:'Marcelo Teixeira',role:'member',message:'Calibração concluída com sucesso! Muito obrigado!',createdAt:now-7200000}],createdAt:now-10800000,updatedAt:now-6000000,resolvedAt:now-6000000 }; dirtyTickets = true; }
 
     if (!_notifications.find(n => n.id === 'demo_n1')) {
       _notifications.unshift({ id:'demo_n3',type:'new_ticket',ticketId:tkt2,userId:'demo_modulo',userName:'Roberto Mendes',message:'Novo ticket: Solicitação de upgrade',createdAt:now-1800000,read:false });
       _notifications.unshift({ id:'demo_n2',type:'new_user',userId:'demo_pending2',userName:'André Luiz Costa',message:'Novo cadastro aguardando aprovação: André Luiz Costa',createdAt:now-900000,read:false });
       _notifications.unshift({ id:'demo_n1',type:'new_user',userId:'demo_pending',userName:'Carlos Eduardo Silva',message:'Novo cadastro aguardando aprovação: Carlos Eduardo Silva',createdAt:now-3600000,read:false });
+      dirtyNotifs = true;
     }
-    _saveUsersLocal(); _saveTicketsLocal(); _saveNotifsLocal();
-    console.info('[AUTH] Dados demo carregados ✓');
+    if (dirtyUsers) _saveUsersLocal();
+    if (dirtyTickets) _saveTicketsLocal();
+    if (dirtyNotifs) _saveNotifsLocal();
+    if (dirtyUsers || dirtyTickets || dirtyNotifs) console.info('[AUTH] Dados demo carregados ✓');
   }
 
   /* ════════════════════════════════════════════

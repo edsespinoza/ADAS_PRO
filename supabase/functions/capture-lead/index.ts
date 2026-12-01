@@ -4,8 +4,8 @@
 //
 // Deploy: supabase functions deploy capture-lead --no-verify-jwt
 // Env vars: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SITE_URL (CORS),
-//           LEAD_IP_SALT (hash de IP/e-mail — LGPD; opcional — vira fallback
-//           do service key, que nunca sai do servidor), RESEND_API_KEY +
+//           LEAD_IP_SALT (obrigatório: hash estável de IP/e-mail — LGPD),
+//           RESEND_API_KEY +
 //           ADMIN_EMAIL (aviso opcional)
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
@@ -16,10 +16,10 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_KEY  = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const SITE_URL     = Deno.env.get('SITE_URL') || 'https://adaspro.com.br';
 // B7/B8: o e-mail do lead também é hasheado ANTES de virar chave de rate limit
-// (mesma razão do IP: `lead:email:<hash>` vaza em qualquer dump). O fallback
-// deixou de ser a constante pública 'adaspro-lead-salt-dev' — agora é o
-// service key (segredo só-de-servidor); sem NENHUM sal, falha fechada (503).
-const HASH_SALT    = Deno.env.get('LEAD_IP_SALT') || SERVICE_KEY || '';
+// (mesma razão do IP: `lead:email:<hash>` vaza em qualquer dump). Exige sal
+// dedicado e estável; sem LEAD_IP_SALT, falha fechada (503) para evitar
+// mudança de domínio de hash/migração silenciosa.
+const HASH_SALT = Deno.env.get('LEAD_IP_SALT') || '';
 const RESEND_KEY   = Deno.env.get('RESEND_API_KEY');
 const ADMIN_EMAIL  = Deno.env.get('ADMIN_EMAIL') || 'superadmin@adaspro.com.br';
 
@@ -87,7 +87,7 @@ serve(async (req) => {
   // B7: IP e e-mail usam o MESMO sal — dump de `rate_limits` não permite
   // dicionário de e-mails (PII/LGPD).
   if (!HASH_SALT) {
-    console.error('[capture-lead] LEAD_IP_SALT/service key ausente (fail-closed)');
+    console.error('[capture-lead] LEAD_IP_SALT ausente (fail-closed)');
     return json({ error: 'Serviço temporariamente indisponível. Tente novamente em instantes.' }, 503, origin);
   }
   const ipHash    = await sha256Hex(`${HASH_SALT}:${ip}`);

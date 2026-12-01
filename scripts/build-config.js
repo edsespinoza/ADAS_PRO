@@ -27,9 +27,9 @@ const demoEnabled = (process.env.DEMO_ENABLED || '').toLowerCase() === 'true';
 const siteUrl     = process.env.SITE_URL           || 'https://adaspro.com.br';
 
 if (!url || !anonKey) {
-  console.warn('[build-config] AVISO: SUPABASE_URL ou SUPABASE_ANON_KEY não definidos.');
-  console.warn('[build-config] Mantendo js/supabase-config.js existente (se houver).');
-  process.exit(0);
+  console.error('[build-config] ERRO: SUPABASE_URL ou SUPABASE_ANON_KEY não definidos.');
+  console.error('[build-config] Recusando manter js/supabase-config.js existente para evitar config obsoleta/insegura.');
+  process.exit(1);
 }
 
 const content = `/* ================================================

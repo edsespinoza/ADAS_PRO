@@ -46,3 +46,4 @@ SECURITY_TRENDS_2026.md
 
 # System test agent reports
 reports/system-test-agent/
+reports/system-test-agent/.auth-state.json

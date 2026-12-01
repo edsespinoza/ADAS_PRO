@@ -1971,8 +1971,11 @@ const AUTH = (function () {
     } catch(e) { return { ok:false, msg:'Arquivo inválido: '+e.message }; }
   }
   function resetToDefaults() {
+    const s = getSession();
+    if (!s || !hasRole(s.role, 'admin')) return { ok:false, msg:'Sem permissão.' };
     localStorage.setItem(CONTENT_KEY,  JSON.stringify(DEFAULT_CONTENT));
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(DEFAULT_SETTINGS));
+    return { ok:true };
   }
 
   /* ════════════════════════════════════════════
@@ -2149,6 +2152,11 @@ const AUTH = (function () {
   ════════════════════════════════════════════ */
   async function uploadFile(file, storagePath) {
     if (_mode !== 'supabase' || !_sb) return { ok:false, msg:'Supabase não disponível.' };
+    const s = getSession();
+    if (!s || !hasRole(s.role, 'gestor')) return { ok:false, msg:'Sem permissão.' };
+    if (typeof storagePath !== 'string' || !storagePath || storagePath.includes('..') || storagePath.startsWith('/')) {
+      return { ok:false, msg:'Caminho de arquivo inválido.' };
+    }
     const { error } = await _sb.storage.from('materiais').upload(storagePath, file, { upsert: true, contentType: file.type });
     if (error) return { ok:false, msg:error.message };
     return { ok:true, path: storagePath };

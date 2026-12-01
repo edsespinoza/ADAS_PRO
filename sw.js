@@ -201,6 +201,36 @@ self.addEventListener('sync', e => {
   }
 });
 
+const SYNC_ALLOWED_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const SYNC_ALLOWED_PATH_PREFIXES = ['/rest/v1/', '/functions/v1/', '/auth/v1/', '/storage/v1/', '/api/'];
+const SYNC_ALLOWED_HEADERS = new Set(['content-type', 'authorization', 'apikey', 'x-client-info', 'prefer']);
+
+function isAllowedSyncAction(action) {
+  if (!action || typeof action !== 'object') return false;
+  if (typeof action.url !== 'string' || !action.url) return false;
+  let parsed;
+  try { parsed = new URL(action.url, self.location.origin); } catch (_) { return false; }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  const allowedOrigins = new Set([self.location.origin, new URL(SUPABASE_URL).origin]);
+  if (!allowedOrigins.has(parsed.origin)) return false;
+  const method = String(action.method || 'POST').toUpperCase();
+  if (!SYNC_ALLOWED_METHODS.has(method)) return false;
+  if (!SYNC_ALLOWED_PATH_PREFIXES.some(p => parsed.pathname.startsWith(p))) return false;
+  return true;
+}
+
+function sanitizeSyncHeaders(headers) {
+  const out = { 'Content-Type': 'application/json' };
+  if (!headers || typeof headers !== 'object') return out;
+  for (const [k, v] of Object.entries(headers)) {
+    const key = String(k).toLowerCase();
+    if (SYNC_ALLOWED_HEADERS.has(key) && typeof v === 'string' && v.length < 8192) {
+      out[key === 'content-type' ? 'Content-Type' : k] = v;
+    }
+  }
+  return out;
+}
+
 async function replayPendingActions() {
   try {
     const db = await openDB();
@@ -209,9 +239,16 @@ async function replayPendingActions() {
     const all = await getAllFromStore(store);
     for (const action of all) {
       try {
+        if (!isAllowedSyncAction(action)) {
+          if (action && action.id != null) {
+            const delTx = db.transaction('pending', 'readwrite');
+            delTx.objectStore('pending').delete(action.id);
+          }
+          continue;
+        }
         const resp = await fetch(action.url, {
-          method: action.method || 'POST',
-          headers: { 'Content-Type': 'application/json', ...action.headers },
+          method: String(action.method || 'POST').toUpperCase(),
+          headers: sanitizeSyncHeaders(action.headers),
           body: JSON.stringify(action.body)
         });
         if (resp.ok) {

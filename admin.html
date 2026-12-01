@@ -922,7 +922,7 @@ window.__acts = {
   configTab:      el => switchConfigTab(el.dataset.tab, el),
   exportData:     () => AUTH.exportData(),
   importBackup:   el => importBackup(el),
-  restoreDefaults:() => confirmAction('Restaurar conteúdo padrão?', 'O conteúdo da biblioteca será restaurado para os 22 materiais originais. Conteúdos personalizados serão perdidos.', () => { AUTH.resetToDefaults(); showToast('Conteúdo restaurado!'); refresh(); }),
+  restoreDefaults:() => confirmAction('Restaurar conteúdo padrão?', 'O conteúdo da biblioteca será restaurado para os 22 materiais originais. Conteúdos personalizados serão perdidos.', () => { const r = AUTH.resetToDefaults(); if (r && r.ok === false) { showToast(r.msg || 'Sem permissão.', 'error'); return; } showToast('Conteúdo restaurado!'); refresh(); }),
   clearTickets:   () => confirmAction('Excluir todos os tickets?', 'Todos os tickets e histórico de suporte serão apagados permanentemente.', () => { AUTH.getAllTickets().forEach(t => AUTH.deleteTicket(t.id)); showToast('Tickets apagados.'); refresh(); }),
   saveConfig:     () => saveConfigurations(),
   searchLeads:    () => filterLeads(),

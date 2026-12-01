@@ -1066,7 +1066,7 @@ const AUTH = (function () {
     if (!s) { window.location.href = 'login.html'; return null; }
     // Defesa em profundidade: role privilegiada com MFA pendente (aal1) nunca
     // opera o painel — redireciona para mfa-verify.html assim que confirmado.
-    if (['admin','gestor','superadmin'].includes(s.role)) {
+    if (!_demo && _mode === 'supabase' && ['admin','gestor','superadmin'].includes(s.role)) {
       // (a) Checagem SÍNCRONA: o fator TOTP pode ter sido enrolado DURANTE a
       // sessão (nextLevel vira aal2) ou o pendente veio do fluxo de login.
       // Sem isto, a checagem (b) assíncrona dispara o redirect mas JÁ devolve

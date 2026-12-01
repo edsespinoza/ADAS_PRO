@@ -148,7 +148,14 @@ try { history.replaceState({}, document.title, window.location.pathname); } catc
 AUTH.init().then(() => {
   // MFA pendente (sessão aal1) já persistida — segue direto para a verificação
   try {
-    if (sessionStorage.getItem('adaspro_mfa_uid')) { window.location.href = 'mfa-verify.html'; }
+    if (sessionStorage.getItem('adaspro_mfa_uid')) {
+      if (typeof AUTH !== 'undefined' && AUTH.isDemo && AUTH.isDemo()) {
+        sessionStorage.removeItem('adaspro_mfa_uid');
+        sessionStorage.removeItem('adaspro_mfa_fp');
+      } else {
+        window.location.href = 'mfa-verify.html';
+      }
+    }
   } catch(_) {}
 }).catch(err => console.warn('[ADAS PRO] init error:', err));
 

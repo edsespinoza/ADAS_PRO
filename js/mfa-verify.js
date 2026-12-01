@@ -94,6 +94,13 @@ document.getElementById('linkMfaHelp').addEventListener('click', requestHelp);
 
 // ── Initialization ──────────────────────────────────────────────────
 AUTH.init().then(async () => {
+  if (typeof AUTH !== 'undefined' && AUTH.isDemo && AUTH.isDemo()) {
+    try { sessionStorage.removeItem('adaspro_mfa_uid'); sessionStorage.removeItem('adaspro_mfa_fp'); } catch(_) {}
+    const s = AUTH.getSession();
+    const r = s?.role || 'membro';
+    window.location.href = r === 'superadmin' ? 'superadmin.html' : (r === 'admin' || r === 'gestor') ? 'admin.html' : 'membros.html';
+    return;
+  }
   const hasPendingUid = !!(function(){ try { return sessionStorage.getItem('adaspro_mfa_uid'); } catch(_){ return null; } })();
   if (!hasPendingUid) { window.location.href = 'login.html'; return; }
 
@@ -102,7 +109,7 @@ AUTH.init().then(async () => {
     if (aal.currentLevel === 'aal2') {
       const s = AUTH.getSession();
       const r = s?.role || 'membro';
-      window.location.href = r === 'superadmin' ? 'superadmin.html' : r === 'admin' ? 'admin.html' : 'membros.html';
+      window.location.href = r === 'superadmin' ? 'superadmin.html' : (r === 'admin' || r === 'gestor') ? 'admin.html' : 'membros.html';
       return;
     }
     if (aal.currentLevel !== 'aal1') {

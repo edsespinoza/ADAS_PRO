@@ -1336,16 +1336,50 @@
     @media (max-width: 900px) {
       .health-grid   { grid-template-columns: 1fr 1fr; }
     }
+    .sidebar-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.45);
+      z-index: 99;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .sidebar-overlay.active { display: block; }
+    .sidebar-toggle-mobile {
+      display: none;
+      position: fixed;
+      bottom: 20px; left: 20px;
+      z-index: 200;
+      width: 48px; height: 48px;
+      background: var(--sa-accent);
+      border: none;
+      border-radius: 14px;
+      align-items: center; justify-content: center;
+      color: #fff; font-size: 1.2rem;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+    }
+    body.sidebar-open { overflow: hidden; }
     @media (max-width: 768px) {
       :root { --sidebar-w: 0px; }
-      .sidebar { transform: translateX(-248px); width: 248px; }
-      .main-content { margin-left: 0; }
+      .sidebar { transform: translateX(-100%); width: min(280px, 86vw); transition: transform .25s ease; z-index: 100; }
+      .sidebar.open { transform: translateX(0); box-shadow: 8px 0 30px rgba(0,0,0,.45); }
+      .main-content { margin-left: 0; min-width: 0; width: 100%; max-width: 100%; overflow-x: hidden; }
+      .sidebar-toggle-mobile { display: flex; }
+      .topbar { padding: 12px 14px; gap: 10px; flex-wrap: wrap; height: auto; min-height: var(--topbar-h); }
+      .topbar-title { font-size: 1rem; }
+      .topbar-sub { font-size: .75rem; }
+      .topbar-right { width: 100%; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+      .page-content { padding: 16px; }
       .metrics-grid  { grid-template-columns: 1fr; }
       .plans-grid    { grid-template-columns: 1fr; }
       .health-grid   { grid-template-columns: 1fr; }
       .cfg-grid-2    { grid-template-columns: 1fr; }
       .data-table    { min-width: 700px; }
-      .table-card > div { overflow-x: auto; }
+      .table-card > div { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .filters-bar, .filter-row, .page-filters { flex-wrap: wrap; gap: 8px; }
+      .btn, button { min-height: 40px; }
+      input, select, textarea { font-size: 16px; }
     }
   </style>
   <link rel="stylesheet" href="css/marketplace.css" integrity="sha384-7hUfuvGXAjtLT4VHb/WlM1ElwpD7HmtO1TGY3R53K1nxZ+WJMtcALM7NHhcgr0WH" />
@@ -2437,6 +2471,9 @@
   </main>
 </div><!-- /dashboard -->
 
+<button class="sidebar-toggle-mobile" id="sidebarToggleBtn" data-act="toggleSidebar" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
+<div class="sidebar-overlay" id="sidebarOverlay" data-act="closeSidebar" aria-hidden="true"></div>
+
 <!-- Lightbox — visualização ampliada de screenshots da Ajuda -->
 <div id="shotLightbox" role="dialog" aria-modal="true" aria-label="Pré-visualização da tela" data-act="shotBackdrop">
   <button class="shot-close" data-act="closeShot" aria-label="Fechar">✕</button>
@@ -3118,6 +3155,24 @@ window.__acts = {
   goAdmin:           () => { location.href = 'admin.html'; },
   reloadPage:        () => location.reload(),
   doLogout:          () => doLogout(),
+  toggleSidebar:     () => {
+    const sb = document.getElementById('sidebar');
+    const ov = document.getElementById('sidebarOverlay');
+    const btn = document.getElementById('sidebarToggleBtn');
+    const open = sb.classList.toggle('open');
+    if (ov) ov.classList.toggle('active', open);
+    document.body.classList.toggle('sidebar-open', open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  },
+  closeSidebar:      () => {
+    const sb = document.getElementById('sidebar');
+    const ov = document.getElementById('sidebarOverlay');
+    const btn = document.getElementById('sidebarToggleBtn');
+    if (sb) sb.classList.remove('open');
+    if (ov) ov.classList.remove('active');
+    document.body.classList.remove('sidebar-open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  },
 
   /* Admins / usuários */
   addAdminUser:      () => addAdminUser(),
@@ -3187,6 +3242,16 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const t = e.target.closest('[data-act]');
   if (t && window.__acts[t.dataset.act]) window.__acts[t.dataset.act](t, e);
+});
+// Mobile sidebar: fecha ao navegar ou pressionar ESC
+document.addEventListener('click', e => {
+  if (window.innerWidth > 768) return;
+  if (e.target.closest('.sidebar .sidebar-nav-item, .sidebar .sidebar-logout')) {
+    if (window.__acts && window.__acts.closeSidebar) window.__acts.closeSidebar();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && window.__acts && window.__acts.closeSidebar) window.__acts.closeSidebar();
 });
 /* ======================================================
    ADAS PRO — superadmin.js (inline)

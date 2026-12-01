@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://zqydyyticvtmirjzskly.supabase.co"/>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="css/style.css?v=20260815" integrity="sha384-Di7SRRlyBP2toC2zDodx2EJP1Q/RBTE6/IEA5/3IwvQD9vgKCs7U7b2DAgvvos+I" />
-  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-zA0i2UH6Hk/QFqe1ROnVlmKt1N9U9d3pp01lMv3U60uIbI/GBKSRke9kbVlhGbtL" />
+  <link rel="stylesheet" href="css/auth.css?v=20260815" integrity="sha384-N3hVwjgpPSHpLd02B/88lP8F0/GFkT/3VUitTPwW/qbjxgXBA8NY6NE3vLCYn3fP" />
   <link rel="stylesheet" href="css/marketplace.css" integrity="sha384-7hUfuvGXAjtLT4VHb/WlM1ElwpD7HmtO1TGY3R53K1nxZ+WJMtcALM7NHhcgr0WH" />
   <link rel="stylesheet" href="css/whatsapp.css" integrity="sha384-R5JE6Ik1NR+WOPYFgqrYH2UIv+CpaOBtM4Oi8w4bmTt/RgokVOu9qBCZTHe9Kv0Z" />
   <style>
@@ -687,7 +687,8 @@
   </div>
 </div>
 
-<button class="sidebar-toggle-mobile" data-act="toggleSidebar">☰</button>
+<button class="sidebar-toggle-mobile" id="sidebarToggleBtn" data-act="toggleSidebar" aria-label="Abrir menu" aria-controls="sidebar" aria-expanded="false">☰</button>
+<div class="sidebar-overlay" id="sidebarOverlay" data-act="closeSidebar" aria-hidden="true"></div>
 
 <!-- ─── Modal de permissões ─── -->
 <div class="modal-overlay" id="permModal">
@@ -935,7 +936,24 @@ window.__acts = {
   switchAuditTab:    el => switchAuditTab(el.dataset.tab, el),
   refreshActivityAudit: () => loadUserActivityAudit(),
   exportActivityAudit:  () => exportUserActivityAudit(),
-  toggleSidebar:  () => document.getElementById('sidebar').classList.toggle('open'),
+  toggleSidebar:  () => {
+    const sb = document.getElementById('sidebar');
+    const ov = document.getElementById('sidebarOverlay');
+    const btn = document.getElementById('sidebarToggleBtn');
+    const open = sb.classList.toggle('open');
+    if (ov) ov.classList.toggle('active', open);
+    document.body.classList.toggle('sidebar-open', open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  },
+  closeSidebar:   () => {
+    const sb = document.getElementById('sidebar');
+    const ov = document.getElementById('sidebarOverlay');
+    const btn = document.getElementById('sidebarToggleBtn');
+    if (sb) sb.classList.remove('open');
+    if (ov) ov.classList.remove('active');
+    document.body.classList.remove('sidebar-open');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  },
   closeModalAct:  el => closeModal(el.dataset.modal),
   pickRole:       el => selectRole(el.dataset.role),
   toggleDownloads:() => toggleUserDownloads(),
@@ -960,6 +978,16 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const t = e.target.closest('[data-act]');
   if (t && window.__acts[t.dataset.act] && !t.matches('select,input[type=checkbox],input[type=radio],input[type=file]')) window.__acts[t.dataset.act](t, e);
+});
+// Mobile sidebar: fecha ao navegar ou pressionar ESC
+document.addEventListener('click', e => {
+  if (window.innerWidth > 768) return;
+  if (e.target.closest('.sidebar .sidebar-nav-item, .sidebar .sidebar-logout')) {
+    if (window.__acts && window.__acts.closeSidebar) window.__acts.closeSidebar();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && window.__acts && window.__acts.closeSidebar) window.__acts.closeSidebar();
 });
 /* ─── Sanitização XSS — escapa HTML especial antes de inserir no innerHTML ─── */
 function esc(str) {

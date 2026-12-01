@@ -870,7 +870,7 @@
 <script src="js/supabase.min.js" integrity="sha384-sfbOag7cEcqn2DK53T/iBNAH/2cMCf7bSzJDwBhV117A0z/NIj9Usei1jKIBY1Ae" crossorigin="anonymous"></script>
 <!-- ─── ADAS PRO Scripts ─── -->
 <script src="js/supabase-config.js?v=20260815" integrity="sha384-/fDwQ9GeMITLZQdWK6fEGcHNV7mrxDwmDfnSF5edS3zFzyjQwH/av08r639qWCFX"></script>
-<script src="js/auth.js?v=20260815" integrity="sha384-QqSUX2/zZAcdF0oruDsmML7Qi23NaiK4mpWZfpQxutqB/TPEd0+iEKamuMmvLSqx"></script>
+<script src="js/auth.js?v=20260815" integrity="sha384-WmxclH7a9PdZjHka8xdtkNfXMD+bwn8qxo2LFqTS9bs5hjNEu/m58CDhU1tcSEGZ"></script>
 
 <!-- Overlay de carregamento -->
 <div id="authLoading" style="position:fixed;inset:0;background:#0f1923;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999;gap:16px">
@@ -1088,6 +1088,10 @@ document.addEventListener('click', e => {
 
 /* ─── Dashboard ─── */
 async function loadDashboardStats() {
+  // Demo/local: usa stats locais para evitar latência/falha de RLS no Supabase.
+  if (typeof AUTH !== 'undefined' && ((AUTH.isDemo && AUTH.isDemo()) || (AUTH.getMode && AUTH.getMode() !== 'supabase'))) {
+    return AUTH.getStats();
+  }
   const cfg = (typeof SUPABASE_CONFIG !== 'undefined') ? SUPABASE_CONFIG : null;
   if (!cfg || !cfg.url || !cfg.anonKey) return AUTH.getStats();
   try {
@@ -2015,6 +2019,7 @@ const LEAD_STATUS_ORDER = ['new','contacted','qualified','won','lost','spam'];
 window._leadQuickFilter = window._leadQuickFilter || '';
 
 function _leadsClient() {
+  if (typeof AUTH !== 'undefined' && AUTH.isDemo && AUTH.isDemo()) return null;
   const cfg = (typeof SUPABASE_CONFIG !== 'undefined') ? SUPABASE_CONFIG : null;
   if (!cfg || !cfg.url || !cfg.anonKey) return null;
   if (window._leadsSb) return window._leadsSb;
@@ -2533,7 +2538,7 @@ AUTH.init().then(() => {
 
   updateBadges();
   loadDashboard();
-  if (!AUTH.isOfflineMode()) refreshLeadsBadge();
+  if (!AUTH.isOfflineMode() && !(AUTH.isDemo && AUTH.isDemo())) refreshLeadsBadge();
   setInterval(updateBadges, 15000);
 }).catch(err => {
   const el = document.getElementById('authLoadingMsg');

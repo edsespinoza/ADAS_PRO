@@ -1105,10 +1105,9 @@ const AUTH = (function () {
     }
     _demo  = true;
     _mode  = 'local';
-    // Reseta estado local para garantir hashes frescos independente do localStorage
-    _users         = {};
-    _tickets       = {};
-    _notifications = [];
+    // Carrega cache local para evitar PBKDF2 caro em cada entrada no demo.
+    // Os seeds têm fast-path e só re-hasham se dados estiverem ausentes/corrompidos.
+    _loadFromLocalStorage();
     await _seedDefaultUsersLocal();
     await seedDemoData();
     const email = role === 'admin' ? 'admin@adaspro.com.br' : 'fernanda@autocenter.com';
